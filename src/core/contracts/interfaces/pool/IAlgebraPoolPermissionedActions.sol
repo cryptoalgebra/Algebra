@@ -7,7 +7,7 @@ pragma solidity >=0.5.0;
 /// https://github.com/Uniswap/v3-core/tree/main/contracts/interfaces
 interface IAlgebraPoolPermissionedActions {
   /// @notice Set the community's % share of the fees. Only factory owner or POOLS_ADMINISTRATOR_ROLE role
-  /// @param newCommunityFee The new community fee percent in thousandths (1e-3)
+  /// @param newCommunityFee The new community fee percent in thousandths (1e-3), _must_ be >= minCommunityFee of the factory
   function setCommunityFee(uint16 newCommunityFee) external;
 
   /// @notice Set the token in which the swap fee is collected. Only factory owner or POOLS_ADMINISTRATOR_ROLE role
@@ -29,7 +29,7 @@ interface IAlgebraPoolPermissionedActions {
   /// each bit of which is responsible for a particular hook.
   function setPluginConfig(uint16 newConfig) external;
 
-  /// @notice Set new community fee vault address. Only factory owner or POOLS_ADMINISTRATOR_ROLE role
+  /// @notice Set new community fee vault address. Only the factory, when creating the pool, or the Algebra fee manager of the factory
   /// @dev The vault claims community fees with `claimCommunityFee`, unclaimed ones only by the `newCommunityVault`.
   /// The zero address also sets the community fee to zero
   /// @param newCommunityVault The address of new community fee vault

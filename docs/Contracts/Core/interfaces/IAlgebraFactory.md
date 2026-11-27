@@ -141,6 +141,42 @@ Emitted when the vaultFactory address is changed
 | ---- | ---- | ----------- |
 | newVaultFactory | address | The new vaultFactory address |
 
+### MinCommunityFee
+
+```solidity
+event MinCommunityFee(uint16 newMinCommunityFee)
+```
+
+Emitted when the minimum community fee is changed
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| newMinCommunityFee | uint16 | The new minimum community fee value |
+
+### PendingAlgebraFeeManager
+
+```solidity
+event PendingAlgebraFeeManager(address pendingAlgebraFeeManager)
+```
+
+Emitted when the transfer of the Algebra fee manager role is started
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| pendingAlgebraFeeManager | address | The address that can accept the role |
+
+### AlgebraFeeManager
+
+```solidity
+event AlgebraFeeManager(address newAlgebraFeeManager)
+```
+
+Emitted when the Algebra fee manager is changed
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| newAlgebraFeeManager | address | The new Algebra fee manager address |
+
 
 ## Functions
 ### POOLS_ADMINISTRATOR_ROLE
@@ -318,6 +354,57 @@ Return the current vaultFactory address
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | [0] | contract IAlgebraVaultFactory | Algebra vault factory |
+
+### algebraFeeManager
+
+```solidity
+function algebraFeeManager() external view returns (address)
+```
+**Selector**: `0x9d754dde`
+
+Returns the Algebra fee manager, the only address that can change the vault factory, the vaults of pools
+and the minimum community fee
+
+*Developer note: Independent of the owner and the roles: it is the factory deployer initially and can be changed only by itself*
+
+**Returns:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| [0] | address | The address of the Algebra fee manager |
+
+### pendingAlgebraFeeManager
+
+```solidity
+function pendingAlgebraFeeManager() external view returns (address)
+```
+**Selector**: `0xb01064ef`
+
+Returns the address that can accept the Algebra fee manager role
+
+**Returns:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| [0] | address | The address of the pending Algebra fee manager |
+
+### minCommunityFee
+
+```solidity
+function minCommunityFee() external view returns (uint16)
+```
+**Selector**: `0x60dc99b6`
+
+Returns the minimum community fee, set by the Algebra fee manager
+
+*Developer note: Neither the default community fee nor the community fee of a pool can be set below it.
+Pools whose community fee was set before are not affected*
+
+**Returns:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| [0] | uint16 | The minimum community fee |
 
 ### defaultConfigurationForPool
 
@@ -521,7 +608,7 @@ function setDefaultCommunityFee(uint16 newDefaultCommunityFee) external
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| newDefaultCommunityFee | uint16 | The new community fee, _must_ be <= MAX_COMMUNITY_FEE |
+| newDefaultCommunityFee | uint16 | The new community fee, _must_ be <= MAX_COMMUNITY_FEE and >= minCommunityFee |
 
 ### setDefaultFee
 
@@ -577,11 +664,50 @@ function setVaultFactory(address newVaultFactory) external
 
 
 
-*Developer note: updates vaultFactory address*
+*Developer note: updates vaultFactory address. Only the Algebra fee manager can call it*
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | newVaultFactory | address | address of new vault factory |
+
+### setMinCommunityFee
+
+```solidity
+function setMinCommunityFee(uint16 newMinCommunityFee) external
+```
+**Selector**: `0xe81f3e4c`
+
+
+
+*Developer note: updates the minimum community fee. Only the Algebra fee manager can call it.
+Raises the default community fee to the new minimum if it is lower*
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| newMinCommunityFee | uint16 | The new minimum community fee, _must_ be <= MAX_COMMUNITY_FEE |
+
+### transferAlgebraFeeManagerRole
+
+```solidity
+function transferAlgebraFeeManagerRole(address newAlgebraFeeManager) external
+```
+**Selector**: `0x50eea0c8`
+
+Starts the transfer of the Algebra fee manager role, the new manager has to accept it.
+Only the Algebra fee manager can call it
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| newAlgebraFeeManager | address | The address that can accept the role |
+
+### acceptAlgebraFeeManagerRole
+
+```solidity
+function acceptAlgebraFeeManagerRole() external
+```
+**Selector**: `0xad6129ac`
+
+Accepts the Algebra fee manager role. Only the pending Algebra fee manager can call it
 
 ### startRenounceOwnership
 

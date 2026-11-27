@@ -297,7 +297,7 @@ function setCommunityVault(address) external
 ```
 **Selector**: `0xd8544cf3`
 
-Set new community fee vault address. Only factory owner or POOLS_ADMINISTRATOR_ROLE role
+Set new community fee vault address. Only the factory, when creating the pool, or the Algebra fee manager of the factory
 
 *Developer note: The vault claims community fees with &#x60;claimCommunityFee&#x60;, unclaimed ones only by the &#x60;newCommunityVault&#x60;.
 The zero address also sets the community fee to zero*

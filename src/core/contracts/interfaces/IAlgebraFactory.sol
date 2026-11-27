@@ -57,6 +57,18 @@ interface IAlgebraFactory {
   /// @param newVaultFactory The new vaultFactory address
   event VaultFactory(address newVaultFactory);
 
+  /// @notice Emitted when the minimum community fee is changed
+  /// @param newMinCommunityFee The new minimum community fee value
+  event MinCommunityFee(uint16 newMinCommunityFee);
+
+  /// @notice Emitted when the transfer of the Algebra fee manager role is started
+  /// @param pendingAlgebraFeeManager The address that can accept the role
+  event PendingAlgebraFeeManager(address pendingAlgebraFeeManager);
+
+  /// @notice Emitted when the Algebra fee manager is changed
+  /// @param newAlgebraFeeManager The new Algebra fee manager address
+  event AlgebraFeeManager(address newAlgebraFeeManager);
+
   /// @notice role that can change communityFee and tickspacing in pools
   /// @return The hash corresponding to this role
   function POOLS_ADMINISTRATOR_ROLE() external view returns (bytes32);
@@ -105,6 +117,22 @@ interface IAlgebraFactory {
   /// @dev This contract is used to automatically set a vault address in new liquidity pools
   /// @return Algebra vault factory
   function vaultFactory() external view returns (IAlgebraVaultFactory);
+
+  /// @notice Returns the Algebra fee manager, the only address that can change the vault factory, the vaults of pools
+  /// and the minimum community fee
+  /// @dev Independent of the owner and the roles: it is the factory deployer initially and can be changed only by itself
+  /// @return The address of the Algebra fee manager
+  function algebraFeeManager() external view returns (address);
+
+  /// @notice Returns the address that can accept the Algebra fee manager role
+  /// @return The address of the pending Algebra fee manager
+  function pendingAlgebraFeeManager() external view returns (address);
+
+  /// @notice Returns the minimum community fee, set by the Algebra fee manager
+  /// @dev Neither the default community fee nor the community fee of a pool can be set below it.
+  /// Pools whose community fee was set before are not affected
+  /// @return The minimum community fee
+  function minCommunityFee() external view returns (uint16);
 
   /// @notice Returns the default communityFee, tickspacing and fee for pool
   /// @return communityFee which will be set at the creation of the pool
@@ -177,7 +205,7 @@ interface IAlgebraFactory {
   ) external returns (address customPool);
 
   /// @dev updates default community fee for new pools
-  /// @param newDefaultCommunityFee The new community fee, _must_ be <= MAX_COMMUNITY_FEE
+  /// @param newDefaultCommunityFee The new community fee, _must_ be <= MAX_COMMUNITY_FEE and >= minCommunityFee
   function setDefaultCommunityFee(uint16 newDefaultCommunityFee) external;
 
   /// @dev updates default fee for new pools
@@ -192,9 +220,22 @@ interface IAlgebraFactory {
   /// @param newDefaultPluginFactory address of new plugin factory
   function setDefaultPluginFactory(address newDefaultPluginFactory) external;
 
-  /// @dev updates vaultFactory address
+  /// @dev updates vaultFactory address. Only the Algebra fee manager can call it
   /// @param newVaultFactory address of new vault factory
   function setVaultFactory(address newVaultFactory) external;
+
+  /// @dev updates the minimum community fee. Only the Algebra fee manager can call it.
+  /// Raises the default community fee to the new minimum if it is lower
+  /// @param newMinCommunityFee The new minimum community fee, _must_ be <= MAX_COMMUNITY_FEE
+  function setMinCommunityFee(uint16 newMinCommunityFee) external;
+
+  /// @notice Starts the transfer of the Algebra fee manager role, the new manager has to accept it.
+  /// Only the Algebra fee manager can call it
+  /// @param newAlgebraFeeManager The address that can accept the role
+  function transferAlgebraFeeManagerRole(address newAlgebraFeeManager) external;
+
+  /// @notice Accepts the Algebra fee manager role. Only the pending Algebra fee manager can call it
+  function acceptAlgebraFeeManagerRole() external;
 
   /// @notice Starts process of renounceOwnership. After that, a certain period
   /// of time must pass before the ownership renounce can be completed.

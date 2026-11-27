@@ -97,9 +97,6 @@ export const poolFixture: Fixture<PoolFixture> = async function (): Promise<Pool
       const mockTimePoolDeployer =
         (await MockTimeAlgebraPoolDeployerFactory.deploy()) as any as MockTimeAlgebraPoolDeployer;
 
-      const ADMIN_ROLE = await factory.POOLS_ADMINISTRATOR_ROLE();
-      await factory.grantRole(ADMIN_ROLE, mockTimePoolDeployer);
-
       await mockTimePoolDeployer.deployMock(factory, firstToken, secondToken);
 
       const firstAddress = await firstToken.getAddress();
@@ -107,7 +104,10 @@ export const poolFixture: Fixture<PoolFixture> = async function (): Promise<Pool
       const sortedTokens =
         BigInt(firstAddress) < BigInt(secondAddress) ? [firstAddress, secondAddress] : [secondAddress, firstAddress];
       const poolAddress = await mockTimePoolDeployer.computeAddress(sortedTokens[0], sortedTokens[1]);
-      return MockTimeAlgebraPoolFactory.attach(poolAddress) as any as MockTimeAlgebraPool;
+      const pool = MockTimeAlgebraPoolFactory.attach(poolAddress) as any as MockTimeAlgebraPool;
+      const vaultFactoryStub = await ethers.getContractAt('IAlgebraVaultFactory', await factory.vaultFactory());
+      await pool.setCommunityVault(await vaultFactoryStub.getVaultForPool(poolAddress));
+      return pool;
     },
   };
 };

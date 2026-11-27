@@ -147,6 +147,15 @@ contract PoolMockEchidna is AlgebraPool {
     return true;
   }
 
+  /// @dev Anyone is allowed, as with `hasRoleOrOwner`
+  function algebraFeeManager() public view returns (address) {
+    return tx.origin;
+  }
+
+  function minCommunityFee() public pure returns (uint16) {
+    return 0;
+  }
+
   /// @dev The setters and `initialize` are delegated to the extension: a delegatecall to an address without code
   /// succeeds and does nothing, so without a real extension the pool is never even initialized
   function _getDeployParameters()

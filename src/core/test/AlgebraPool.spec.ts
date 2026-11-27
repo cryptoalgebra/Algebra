@@ -2785,6 +2785,15 @@ describe('AlgebraPool', () => {
         await pool.setCommunityFee(200);
         await expect(pool.setCommunityFee(200)).to.be.revertedWithCustomError(pool, 'invalidNewCommunityFee');
       });
+
+      it('cannot be set below the minimum community fee of the factory', async () => {
+        await factory.setMinCommunityFee(30);
+        await expect(pool.setCommunityFee(29)).to.be.revertedWithCustomError(pool, 'invalidNewCommunityFee');
+        await expect(pool.setCommunityFee(0)).to.be.revertedWithCustomError(pool, 'invalidNewCommunityFee');
+        for (const fee of [30, 1000]) {
+          await expect(pool.setCommunityFee(fee), `fee ${fee}`).to.emit(pool, 'CommunityFee').withArgs(fee);
+        }
+      });
     });
 
     describe('#setCommunityVault', () => {
@@ -2792,12 +2801,24 @@ describe('AlgebraPool', () => {
         await pool.initialize(encodePriceSqrt(1, 1));
       });
 
-      it('can only be called by factory owner', async () => {
+      it('can only be called by the Algebra fee manager', async () => {
         await expect(pool.connect(other).setCommunityVault(other.address)).to.be.revertedWithCustomError(
           pool,
           'notAllowed'
         );
       });
+
+      it('cannot be called by the factory owner or a pools administrator who is not the Algebra fee manager', async () => {
+        await factory.grantRole(await factory.POOLS_ADMINISTRATOR_ROLE(), other.address);
+        await expect(pool.connect(other).setCommunityVault(other.address)).to.be.revertedWithCustomError(pool, 'notAllowed');
+
+        await factory.transferAlgebraFeeManagerRole(other.address);
+        await factory.connect(other).acceptAlgebraFeeManagerRole();
+        // the wallet is still the owner of the factory
+        await expect(pool.setCommunityVault(wallet.address)).to.be.revertedWithCustomError(pool, 'notAllowed');
+        await expect(pool.connect(other).setCommunityVault(wallet.address)).to.emit(pool, 'CommunityVault').withArgs(wallet.address);
+      });
+
       it('sets, changes, repeats and clears community vault, emitting an event each time', async () => {
         // the pool from the fixture already has a vault, so the first step changes it too
         const steps = [
