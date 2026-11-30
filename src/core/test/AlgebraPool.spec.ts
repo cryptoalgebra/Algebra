@@ -2266,6 +2266,14 @@ describe('AlgebraPool', () => {
         expect(await pool.getSwapFee(...params)).to.be.eq(BigInt(keccak256(encoded)) % 1_000_000n);
       });
 
+      it('reverts if the plugin returns the fee of 100% or more', async () => {
+        await pool.setPluginConfig(255);
+        await poolPlugin.setDynamicFee(1e6 - 1);
+        expect(await swapFee(wallet.address)).to.be.eq(1e6 - 1);
+        await poolPlugin.setDynamicFee(1e6);
+        await expect(swapFee(wallet.address)).to.be.revertedWithCustomError(pool, 'invalidOverrideFee');
+      });
+
       it('reverts if the plugin does not return the fee', async () => {
         await pool.setPlugin(other.address);
         await pool.setPluginConfig(255);
