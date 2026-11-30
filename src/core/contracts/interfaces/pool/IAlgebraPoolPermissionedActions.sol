@@ -23,7 +23,8 @@ interface IAlgebraPoolPermissionedActions {
   /// @param newPluginAddress The new plugin address
   function setPlugin(address newPluginAddress) external;
 
-  /// @notice Set new plugin config. Only factory owner or POOLS_ADMINISTRATOR_ROLE role
+  /// @notice Set new plugin config. Only factory owner, POOLS_ADMINISTRATOR_ROLE role or the connected plugin
+  /// @dev The plugin can re-enable flags disabled by the administrator
   /// @param newConfig In the new configuration of the plugin,
   /// each bit of which is responsible for a particular hook.
   function setPluginConfig(uint16 newConfig) external;
