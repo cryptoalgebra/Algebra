@@ -284,7 +284,7 @@ describe('PriceMovementMath with fee on output', () => {
   });
 
   describe('overflow of the grossed up request', () => {
-    // at a fee of 50% or more, net + fee(net) can exceed uint256. This amount makes the sum land exactly on
+    // above a fee of 50%, net + fee(net) can exceed uint256. This amount makes the sum land exactly on
     // 2**256, so an unguarded addition wraps to zero and the step degenerates into an empty swap
     const fee = 500001n;
     const amount = 57895928826568860395590068933358945238727139062835616379164752546372556906838n;

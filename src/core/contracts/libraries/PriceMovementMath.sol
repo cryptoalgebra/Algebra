@@ -177,7 +177,7 @@ library PriceMovementMath {
           // amountAvailable is net, so the pool releases it grossed up by the fee
           uint256 grossRequired = uint256(amountAvailable) +
             FullMath.mulDivRoundingUp(uint256(amountAvailable), fee, Constants.FEE_DENOMINATOR - fee);
-          // the sum overflows at fee >= 50%, saturate instead of wrapping
+          // the sum can overflow only at fee > 50%, saturate instead of wrapping (above ~66.67% mulDivRoundingUp reverts first for huge amounts)
           if (grossRequired < uint256(amountAvailable)) grossRequired = type(uint256).max;
           output = (zeroToOne ? getOutputTokenDelta01 : getOutputTokenDelta10)(targetPrice, currentPrice, liquidity);
           // compared with the grossed up amount, otherwise the price overshoots the target
