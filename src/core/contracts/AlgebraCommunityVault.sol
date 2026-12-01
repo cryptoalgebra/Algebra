@@ -94,8 +94,11 @@ contract AlgebraCommunityVault is IAlgebraCommunityVault {
       emit AlgebraTokensWithdrawal(token, _algebraFeeReceiver, algebraFeeAmount);
     }
 
-    SafeTransfer.safeTransfer(token, to, withdrawAmount);
-    emit TokensWithdrawal(token, to, withdrawAmount);
+    // nothing is left at a 100% algebra fee, and some tokens revert on zero transfers
+    if (withdrawAmount != 0) {
+      SafeTransfer.safeTransfer(token, to, withdrawAmount);
+      emit TokensWithdrawal(token, to, withdrawAmount);
+    }
   }
 
   // ### algebra factory owner permissioned actions ###
