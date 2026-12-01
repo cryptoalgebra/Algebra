@@ -6,8 +6,8 @@ pragma solidity >=0.5.0;
 /// @dev Credit to Uniswap Labs under GPL-2.0-or-later license:
 /// https://github.com/Uniswap/v3-core/tree/main/contracts/interfaces
 interface IAlgebraPoolPermissionedActions {
-  /// @notice Set the community's % share of the fees. Only factory owner or POOLS_ADMINISTRATOR_ROLE role
-  /// @param newCommunityFee The new community fee percent in thousandths (1e-3), _must_ be >= minCommunityFee of the factory
+  /// @notice Set the community's % share of the fees. Only the Algebra fee manager of the factory
+  /// @param newCommunityFee The new community fee percent in thousandths (1e-3)
   function setCommunityFee(uint16 newCommunityFee) external;
 
   /// @notice Set the token in which the swap fee is collected. Only factory owner or POOLS_ADMINISTRATOR_ROLE role

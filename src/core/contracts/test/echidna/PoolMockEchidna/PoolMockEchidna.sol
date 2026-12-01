@@ -113,6 +113,11 @@ contract PoolMockEchidna is AlgebraPool {
     IAlgebraPool(this).setCommunityFee(newCommunityFee);
   }
 
+  /// @dev The zero vault also turns the community fee off
+  function setCommunityVaultWrapped(address newCommunityVault) public {
+    IAlgebraPool(this).setCommunityVault(newCommunityVault);
+  }
+
   /// @dev Only the vault may claim and the fuzzer never sends from it, so the pool acts as its own vault for this call.
   /// The mock `_transfer` takes the claimed fees off the balance whoever the recipient is
   function claimCommunityFeeWrapped() public {
@@ -147,13 +152,9 @@ contract PoolMockEchidna is AlgebraPool {
     return true;
   }
 
-  /// @dev Anyone is allowed, as with `hasRoleOrOwner`
+  /// @dev The pool is its own Algebra fee manager, so the community fee and the vault are changed through the wrappers
   function algebraFeeManager() public view returns (address) {
-    return tx.origin;
-  }
-
-  function minCommunityFee() public pure returns (uint16) {
-    return 0;
+    return address(this);
   }
 
   /// @dev The setters and `initialize` are delegated to the extension: a delegatecall to an address without code

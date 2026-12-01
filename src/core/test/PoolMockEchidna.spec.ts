@@ -36,7 +36,7 @@ describe('echidna pool harnesses', () => {
 
       // the same fee again is skipped instead of reverting, and a vault set before is kept
       await suite.setCommunityFeeWrapped(250);
-      await suite.setCommunityVault('0x0000000000000000000000000000000000000001');
+      await suite.setCommunityVaultWrapped('0x0000000000000000000000000000000000000001');
       await suite.setCommunityFeeWrapped(0);
       expect(await suite.communityVault()).to.eq('0x0000000000000000000000000000000000000001');
       expect((await suite.globalState()).communityFee).to.eq(0);
@@ -189,8 +189,8 @@ describe('echidna pool harnesses', () => {
 
     it('can always drain every position and still pay the pending community fee, without changing the pool', async () => {
       await suite.mintAroundCurrentTickWrapped(600, liquidity, payment, payment);
-      await suite.setCommunityVault('0x000000000000000000000000000000000000dEaD');
-      await suite.setCommunityFee(100);
+      await suite.setCommunityVaultWrapped('0x000000000000000000000000000000000000dEaD');
+      await suite.setCommunityFeeWrapped(100);
       const amount = expandTo18Decimals(1) / 10n;
       for (const mode of [0, 1, 2]) {
         await suite.setFeeModeWrapped(mode);
@@ -246,8 +246,8 @@ describe('echidna pool harnesses', () => {
 
     it('runs the deltas check in every fee mode, in both directions, exactIn, exactOut and with the payment in advance', async () => {
       // a community fee as well, so that the vault and the fee token checks have something to see
-      await suite.setCommunityVault('0x000000000000000000000000000000000000dEaD');
-      await suite.setCommunityFee(100);
+      await suite.setCommunityVaultWrapped('0x000000000000000000000000000000000000dEaD');
+      await suite.setCommunityFeeWrapped(100);
       await suite.setDeltasWrapped(10000, 30000, 20000, 0, 0);
 
       for (const mode of [0, 1, 2]) {

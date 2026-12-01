@@ -473,20 +473,20 @@ describe('AlgebraFactory', () => {
   });
 
   describe('#setDefaultCommunityFee', () => {
-    it('fails if caller is not owner', async () => {
-      await expect(factory.connect(other).setDefaultCommunityFee(30)).to.be.revertedWithCustomError(factory, 'OwnableUnauthorizedAccount').withArgs(other.address);
+    it('fails if caller is not the Algebra fee manager', async () => {
+      await expect(factory.connect(other).setDefaultCommunityFee(30)).to.be.revertedWithoutReason();
+    });
+
+    it('fails if caller is the owner but not the Algebra fee manager', async () => {
+      await factory.transferAlgebraFeeManagerRole(other.address);
+      await factory.connect(other).acceptAlgebraFeeManagerRole();
+      await expect(factory.setDefaultCommunityFee(30)).to.be.revertedWithoutReason();
+      await expect(factory.connect(other).setDefaultCommunityFee(30)).to.emit(factory, 'DefaultCommunityFee').withArgs(30);
     });
 
     it('fails if new community fee is greater than max fee or equals the current one', async () => {
       await expect(factory.setDefaultCommunityFee(1001)).to.be.revertedWithoutReason();
       await expect(factory.setDefaultCommunityFee(0)).to.be.revertedWithoutReason();
-    });
-
-    it('fails if new community fee is lower than the minimum', async () => {
-      await factory.setMinCommunityFee(30);
-      await expect(factory.setDefaultCommunityFee(29)).to.be.revertedWithoutReason();
-      await expect(factory.setDefaultCommunityFee(0)).to.be.revertedWithoutReason();
-      await expect(factory.setDefaultCommunityFee(31)).to.emit(factory, 'DefaultCommunityFee').withArgs(31);
     });
 
     it('fails if community vault factory is zero address', async () => {
@@ -592,44 +592,6 @@ describe('AlgebraFactory', () => {
     });
   });
 
-  describe('#setMinCommunityFee', () => {
-    it('fails if caller is not the Algebra fee manager', async () => {
-      await expect(factory.connect(other).setMinCommunityFee(30)).to.be.revertedWithoutReason();
-    });
-
-    it('fails if new minimum is greater than max fee or equals the current one', async () => {
-      await expect(factory.setMinCommunityFee(1001)).to.be.revertedWithoutReason();
-      await expect(factory.setMinCommunityFee(0)).to.be.revertedWithoutReason();
-    });
-
-    it('raises the default community fee to the new minimum if it is lower', async () => {
-      await expect(factory.setMinCommunityFee(30))
-        .to.emit(factory, 'MinCommunityFee')
-        .withArgs(30)
-        .and.to.emit(factory, 'DefaultCommunityFee')
-        .withArgs(30);
-      expect(await factory.minCommunityFee()).to.eq(30);
-      expect(await factory.defaultCommunityFee()).to.eq(30);
-    });
-
-    it('keeps a higher default community fee', async () => {
-      await factory.setDefaultCommunityFee(100);
-      await expect(factory.setMinCommunityFee(30)).to.not.emit(factory, 'DefaultCommunityFee');
-      expect(await factory.defaultCommunityFee()).to.eq(100);
-    });
-
-    it('fails to raise the default community fee without a vault factory', async () => {
-      await factory.setVaultFactory(ZeroAddress);
-      await expect(factory.setMinCommunityFee(30)).to.be.revertedWithoutReason();
-    });
-
-    it('does not let the vault factory be removed while the minimum keeps the default community fee positive', async () => {
-      await factory.setMinCommunityFee(30);
-      await expect(factory.setDefaultCommunityFee(0)).to.be.revertedWithoutReason();
-      await expect(factory.setVaultFactory(ZeroAddress)).to.be.revertedWithoutReason();
-    });
-  });
-
   describe('#Algebra fee manager', () => {
     it('is the factory deployer initially and does not change with the ownership', async () => {
       expect(await factory.algebraFeeManager()).to.eq(wallet.address);
@@ -642,7 +604,7 @@ describe('AlgebraFactory', () => {
       await factory.startRenounceOwnership();
       await time.increase(86400);
       await factory.renounceOwnership();
-      await expect(factory.setMinCommunityFee(30)).to.emit(factory, 'MinCommunityFee').withArgs(30);
+      await expect(factory.setDefaultCommunityFee(30)).to.emit(factory, 'DefaultCommunityFee').withArgs(30);
     });
 
     it('only the Algebra fee manager can transfer the role', async () => {
@@ -658,8 +620,8 @@ describe('AlgebraFactory', () => {
       expect(await factory.algebraFeeManager()).to.eq(other.address);
       expect(await factory.pendingAlgebraFeeManager()).to.eq(ZeroAddress);
 
-      await expect(factory.setMinCommunityFee(30)).to.be.revertedWithoutReason();
-      await expect(factory.connect(other).setMinCommunityFee(30)).to.emit(factory, 'MinCommunityFee').withArgs(30);
+      await expect(factory.setDefaultCommunityFee(30)).to.be.revertedWithoutReason();
+      await expect(factory.connect(other).setDefaultCommunityFee(30)).to.emit(factory, 'DefaultCommunityFee').withArgs(30);
     });
   });
 

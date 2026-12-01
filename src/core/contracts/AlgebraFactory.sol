@@ -60,9 +60,6 @@ contract AlgebraFactory is IAlgebraFactory, Ownable2Step, AccessControlEnumerabl
   address public override pendingAlgebraFeeManager;
 
   /// @inheritdoc IAlgebraFactory
-  uint16 public override minCommunityFee;
-
-  /// @inheritdoc IAlgebraFactory
   mapping(address => mapping(address => address)) public override poolByPair;
 
   /// @inheritdoc IAlgebraFactory
@@ -184,14 +181,9 @@ contract AlgebraFactory is IAlgebraFactory, Ownable2Step, AccessControlEnumerabl
   }
 
   /// @inheritdoc IAlgebraFactory
-  function setDefaultCommunityFee(uint16 newDefaultCommunityFee) external override onlyOwner {
+  function setDefaultCommunityFee(uint16 newDefaultCommunityFee) external override onlyAlgebraFeeManager {
     require(newDefaultCommunityFee <= Constants.MAX_COMMUNITY_FEE);
-    require(newDefaultCommunityFee >= minCommunityFee);
     require(defaultCommunityFee != newDefaultCommunityFee);
-    _setDefaultCommunityFee(newDefaultCommunityFee);
-  }
-
-  function _setDefaultCommunityFee(uint16 newDefaultCommunityFee) private {
     if (newDefaultCommunityFee != 0) require(address(vaultFactory) != address(0));
     defaultCommunityFee = newDefaultCommunityFee;
     emit DefaultCommunityFee(newDefaultCommunityFee);
@@ -227,15 +219,6 @@ contract AlgebraFactory is IAlgebraFactory, Ownable2Step, AccessControlEnumerabl
     if (newVaultFactory == address(0)) require(defaultCommunityFee == 0);
     vaultFactory = IAlgebraVaultFactory(newVaultFactory);
     emit VaultFactory(newVaultFactory);
-  }
-
-  /// @inheritdoc IAlgebraFactory
-  function setMinCommunityFee(uint16 newMinCommunityFee) external override onlyAlgebraFeeManager {
-    require(newMinCommunityFee <= Constants.MAX_COMMUNITY_FEE);
-    require(newMinCommunityFee != minCommunityFee);
-    minCommunityFee = newMinCommunityFee;
-    emit MinCommunityFee(newMinCommunityFee);
-    if (defaultCommunityFee < newMinCommunityFee) _setDefaultCommunityFee(newMinCommunityFee);
   }
 
   /// @inheritdoc IAlgebraFactory

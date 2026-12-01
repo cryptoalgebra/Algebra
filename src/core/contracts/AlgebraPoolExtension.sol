@@ -103,10 +103,9 @@ contract AlgebraPoolExtension is AlgebraPoolBase, ReentrancyGuard {
   // permissioned actions use reentrancy lock to prevent call from callback (to keep the correct order of events, etc.)
 
   function setCommunityFee(uint16 newCommunityFee) external override onlyUnlocked {
-    _checkIfAdministrator();
+    if (msg.sender != IAlgebraFactory(factory).algebraFeeManager()) revert notAllowed();
     if (
       newCommunityFee > Constants.MAX_COMMUNITY_FEE ||
-      newCommunityFee < IAlgebraFactory(factory).minCommunityFee() ||
       newCommunityFee == globalState.communityFee ||
       (newCommunityFee != 0 && communityVault == address(0))
     ) revert invalidNewCommunityFee();
