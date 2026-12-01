@@ -296,11 +296,11 @@ function setCommunityFee(uint16 newCommunityFee) external
 ```
 **Selector**: `0x240a875a`
 
-Set the community&#x27;s % share of the fees. Only factory owner or POOLS_ADMINISTRATOR_ROLE role
+Set the community&#x27;s % share of the fees. Only the Algebra fee manager of the factory
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| newCommunityFee | uint16 | The new community fee percent in thousandths (1e-3), _must_ be >= minCommunityFee of the factory |
+| newCommunityFee | uint16 | The new community fee percent in thousandths (1e-3) |
 
 ### setFeeMode
 
@@ -350,7 +350,9 @@ function setPluginConfig(uint16 newConfig) external
 ```
 **Selector**: `0x54884e9d`
 
-Set new plugin config. Only factory owner or POOLS_ADMINISTRATOR_ROLE role
+Set new plugin config. Only factory owner, POOLS_ADMINISTRATOR_ROLE role or the connected plugin
+
+*Developer note: The plugin can re-enable flags disabled by the administrator*
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |

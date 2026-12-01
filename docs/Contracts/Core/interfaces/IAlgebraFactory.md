@@ -141,18 +141,6 @@ Emitted when the vaultFactory address is changed
 | ---- | ---- | ----------- |
 | newVaultFactory | address | The new vaultFactory address |
 
-### MinCommunityFee
-
-```solidity
-event MinCommunityFee(uint16 newMinCommunityFee)
-```
-
-Emitted when the minimum community fee is changed
-
-| Name | Type | Description |
-| ---- | ---- | ----------- |
-| newMinCommunityFee | uint16 | The new minimum community fee value |
-
 ### PendingAlgebraFeeManager
 
 ```solidity
@@ -186,7 +174,7 @@ function POOLS_ADMINISTRATOR_ROLE() external view returns (bytes32)
 ```
 **Selector**: `0xb500a48b`
 
-role that can change communityFee and tickspacing in pools
+role that can change the settings of pools, except the community fee and the community vault
 
 **Returns:**
 
@@ -362,8 +350,8 @@ function algebraFeeManager() external view returns (address)
 ```
 **Selector**: `0x9d754dde`
 
-Returns the Algebra fee manager, the only address that can change the vault factory, the vaults of pools
-and the minimum community fee
+Returns the Algebra fee manager, the only address that can change the vault factory, the vaults of pools,
+the default community fee and the community fee of pools
 
 *Developer note: Independent of the owner and the roles: it is the factory deployer initially and can be changed only by itself*
 
@@ -387,24 +375,6 @@ Returns the address that can accept the Algebra fee manager role
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | [0] | address | The address of the pending Algebra fee manager |
-
-### minCommunityFee
-
-```solidity
-function minCommunityFee() external view returns (uint16)
-```
-**Selector**: `0x60dc99b6`
-
-Returns the minimum community fee, set by the Algebra fee manager
-
-*Developer note: Neither the default community fee nor the community fee of a pool can be set below it.
-Pools whose community fee was set before are not affected*
-
-**Returns:**
-
-| Name | Type | Description |
-| ---- | ---- | ----------- |
-| [0] | uint16 | The minimum community fee |
 
 ### defaultConfigurationForPool
 
@@ -604,11 +574,11 @@ function setDefaultCommunityFee(uint16 newDefaultCommunityFee) external
 
 
 
-*Developer note: updates default community fee for new pools*
+*Developer note: updates default community fee for new pools. Only the Algebra fee manager can call it*
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| newDefaultCommunityFee | uint16 | The new community fee, _must_ be <= MAX_COMMUNITY_FEE and >= minCommunityFee |
+| newDefaultCommunityFee | uint16 | The new community fee, _must_ be <= MAX_COMMUNITY_FEE |
 
 ### setDefaultFee
 
@@ -669,22 +639,6 @@ function setVaultFactory(address newVaultFactory) external
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | newVaultFactory | address | address of new vault factory |
-
-### setMinCommunityFee
-
-```solidity
-function setMinCommunityFee(uint16 newMinCommunityFee) external
-```
-**Selector**: `0xe81f3e4c`
-
-
-
-*Developer note: updates the minimum community fee. Only the Algebra fee manager can call it.
-Raises the default community fee to the new minimum if it is lower*
-
-| Name | Type | Description |
-| ---- | ---- | ----------- |
-| newMinCommunityFee | uint16 | The new minimum community fee, _must_ be <= MAX_COMMUNITY_FEE |
 
 ### transferAlgebraFeeManagerRole
 
