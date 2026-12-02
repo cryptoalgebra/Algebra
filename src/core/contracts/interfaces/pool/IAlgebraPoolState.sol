@@ -106,7 +106,7 @@ interface IAlgebraPoolState {
   /// @dev The parameters are the ones the `beforeSwap` hook gets. The dynamic fee may differ from the fee of the actual swap
   /// if the plugin changes its state in the `beforeSwap` hook, see the `SwapFee` event for the fee applied to each swap.
   /// Swaps by the plugin itself (`sender` is the plugin) pay the pool fee, as the hook is not called for them.
-  /// Reverts if the dynamic fee is enabled but the plugin does not implement `IAlgebraDynamicFeePlugin`
+  /// Reverts if the dynamic fee is enabled but the plugin does not implement `IAlgebraDynamicFeePlugin` or returns the fee of 100% or more
   /// @dev **important security note: caller should check reentrancy lock to prevent read-only reentrancy**
   /// @param sender The address that would call the swap
   /// @param recipient The address to receive the output of the swap

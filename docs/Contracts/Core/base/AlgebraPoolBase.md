@@ -307,7 +307,7 @@ The fee for a swap with the given parameters: the one from the dynamic fee plugi
 *Developer note: The parameters are the ones the &#x60;beforeSwap&#x60; hook gets. The dynamic fee may differ from the fee of the actual swap
 if the plugin changes its state in the &#x60;beforeSwap&#x60; hook, see the &#x60;SwapFee&#x60; event for the fee applied to each swap.
 Swaps by the plugin itself (&#x60;sender&#x60; is the plugin) pay the pool fee, as the hook is not called for them.
-Reverts if the dynamic fee is enabled but the plugin does not implement &#x60;IAlgebraDynamicFeePlugin&#x60;
+Reverts if the dynamic fee is enabled but the plugin does not implement &#x60;IAlgebraDynamicFeePlugin&#x60; or returns the fee of 100% or more
 **important security note: caller should check reentrancy lock to prevent read-only reentrancy***
 
 | Name | Type | Description |

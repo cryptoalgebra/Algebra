@@ -54,6 +54,12 @@ contract AlgebraFactory is IAlgebraFactory, Ownable2Step, AccessControlEnumerabl
   IAlgebraVaultFactory public vaultFactory;
 
   /// @inheritdoc IAlgebraFactory
+  address public override algebraFeeManager;
+
+  /// @inheritdoc IAlgebraFactory
+  address public override pendingAlgebraFeeManager;
+
+  /// @inheritdoc IAlgebraFactory
   mapping(address => mapping(address => address)) public override poolByPair;
 
   /// @inheritdoc IAlgebraFactory
@@ -61,7 +67,7 @@ contract AlgebraFactory is IAlgebraFactory, Ownable2Step, AccessControlEnumerabl
 
   /// @inheritdoc IAlgebraFactory
   /// @dev keccak256 of AlgebraPool init bytecode. Used to compute pool address deterministically
-  bytes32 public constant POOL_INIT_CODE_HASH = 0x7ff8fb4508c0bc6b10e334cb09dbf8f24aaab2512b7732147f46e95dd2e6634c;
+  bytes32 public constant POOL_INIT_CODE_HASH = 0xba2ea717bf4070dbd310b812ecdc46d08e90acf2c57a8b9da803c4c1d40dd23c;
 
   constructor(address _poolDeployer) Ownable(msg.sender) {
     require(_poolDeployer != address(0));
@@ -69,9 +75,16 @@ contract AlgebraFactory is IAlgebraFactory, Ownable2Step, AccessControlEnumerabl
     poolExtension = address(new AlgebraPoolExtension());
     defaultTickspacing = Constants.INIT_DEFAULT_TICK_SPACING;
     defaultFee = Constants.INIT_DEFAULT_FEE;
+    algebraFeeManager = msg.sender;
 
     emit DefaultTickspacing(Constants.INIT_DEFAULT_TICK_SPACING);
     emit DefaultFee(Constants.INIT_DEFAULT_FEE);
+    emit AlgebraFeeManager(msg.sender);
+  }
+
+  modifier onlyAlgebraFeeManager() {
+    require(msg.sender == algebraFeeManager);
+    _;
   }
 
   /// @inheritdoc IAlgebraFactory
@@ -168,7 +181,7 @@ contract AlgebraFactory is IAlgebraFactory, Ownable2Step, AccessControlEnumerabl
   }
 
   /// @inheritdoc IAlgebraFactory
-  function setDefaultCommunityFee(uint16 newDefaultCommunityFee) external override onlyOwner {
+  function setDefaultCommunityFee(uint16 newDefaultCommunityFee) external override onlyAlgebraFeeManager {
     require(newDefaultCommunityFee <= Constants.MAX_COMMUNITY_FEE);
     require(defaultCommunityFee != newDefaultCommunityFee);
     if (newDefaultCommunityFee != 0) require(address(vaultFactory) != address(0));
@@ -201,11 +214,24 @@ contract AlgebraFactory is IAlgebraFactory, Ownable2Step, AccessControlEnumerabl
   }
 
   /// @inheritdoc IAlgebraFactory
-  function setVaultFactory(address newVaultFactory) external override onlyOwner {
+  function setVaultFactory(address newVaultFactory) external override onlyAlgebraFeeManager {
     require(newVaultFactory != address(vaultFactory));
     if (newVaultFactory == address(0)) require(defaultCommunityFee == 0);
     vaultFactory = IAlgebraVaultFactory(newVaultFactory);
     emit VaultFactory(newVaultFactory);
+  }
+
+  /// @inheritdoc IAlgebraFactory
+  function transferAlgebraFeeManagerRole(address newAlgebraFeeManager) external override onlyAlgebraFeeManager {
+    pendingAlgebraFeeManager = newAlgebraFeeManager;
+    emit PendingAlgebraFeeManager(newAlgebraFeeManager);
+  }
+
+  /// @inheritdoc IAlgebraFactory
+  function acceptAlgebraFeeManagerRole() external override {
+    require(msg.sender == pendingAlgebraFeeManager);
+    (pendingAlgebraFeeManager, algebraFeeManager) = (address(0), msg.sender);
+    emit AlgebraFeeManager(msg.sender);
   }
 
   /// @inheritdoc IAlgebraFactory

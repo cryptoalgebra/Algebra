@@ -2266,6 +2266,14 @@ describe('AlgebraPool', () => {
         expect(await pool.getSwapFee(...params)).to.be.eq(BigInt(keccak256(encoded)) % 1_000_000n);
       });
 
+      it('reverts if the plugin returns the fee of 100% or more', async () => {
+        await pool.setPluginConfig(255);
+        await poolPlugin.setDynamicFee(1e6 - 1);
+        expect(await swapFee(wallet.address)).to.be.eq(1e6 - 1);
+        await poolPlugin.setDynamicFee(1e6);
+        await expect(swapFee(wallet.address)).to.be.revertedWithCustomError(pool, 'invalidOverrideFee');
+      });
+
       it('reverts if the plugin does not return the fee', async () => {
         await pool.setPlugin(other.address);
         await pool.setPluginConfig(255);
@@ -2762,8 +2770,19 @@ describe('AlgebraPool', () => {
         await expect(pool.setCommunityFee(1)).to.be.revertedWithCustomError(pool, 'invalidNewCommunityFee');
       });
 
-      it('can only be called by factory owner', async () => {
+      it('can only be called by the Algebra fee manager', async () => {
         await expect(pool.connect(other).setCommunityFee(200)).to.be.revertedWithCustomError(pool, 'notAllowed');
+      });
+
+      it('cannot be called by the factory owner or a pools administrator who is not the Algebra fee manager', async () => {
+        await factory.grantRole(await factory.POOLS_ADMINISTRATOR_ROLE(), other.address);
+        await expect(pool.connect(other).setCommunityFee(200)).to.be.revertedWithCustomError(pool, 'notAllowed');
+
+        await factory.transferAlgebraFeeManagerRole(other.address);
+        await factory.connect(other).acceptAlgebraFeeManagerRole();
+        // the wallet is still the owner of the factory
+        await expect(pool.setCommunityFee(200)).to.be.revertedWithCustomError(pool, 'notAllowed');
+        await expect(pool.connect(other).setCommunityFee(200)).to.emit(pool, 'CommunityFee').withArgs(200);
       });
 
       it('sets, changes and turns off community fee, emitting an event each time', async () => {
@@ -2784,12 +2803,24 @@ describe('AlgebraPool', () => {
         await pool.initialize(encodePriceSqrt(1, 1));
       });
 
-      it('can only be called by factory owner', async () => {
+      it('can only be called by the Algebra fee manager', async () => {
         await expect(pool.connect(other).setCommunityVault(other.address)).to.be.revertedWithCustomError(
           pool,
           'notAllowed'
         );
       });
+
+      it('cannot be called by the factory owner or a pools administrator who is not the Algebra fee manager', async () => {
+        await factory.grantRole(await factory.POOLS_ADMINISTRATOR_ROLE(), other.address);
+        await expect(pool.connect(other).setCommunityVault(other.address)).to.be.revertedWithCustomError(pool, 'notAllowed');
+
+        await factory.transferAlgebraFeeManagerRole(other.address);
+        await factory.connect(other).acceptAlgebraFeeManagerRole();
+        // the wallet is still the owner of the factory
+        await expect(pool.setCommunityVault(wallet.address)).to.be.revertedWithCustomError(pool, 'notAllowed');
+        await expect(pool.connect(other).setCommunityVault(wallet.address)).to.emit(pool, 'CommunityVault').withArgs(wallet.address);
+      });
+
       it('sets, changes, repeats and clears community vault, emitting an event each time', async () => {
         // the pool from the fixture already has a vault, so the first step changes it too
         const steps = [

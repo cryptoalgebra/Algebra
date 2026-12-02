@@ -158,9 +158,18 @@ describe('AlgebraCommunityVault', () => {
 
           const tx = await vault.withdraw(token0, AMOUNT);
           await expect(tx).to.changeTokenBalances(token0, [algebraFeeReceiver, communityFeeReceiver], [AMOUNT, 0]);
-          await expect(tx)
-            .to.emit(vault, 'TokensWithdrawal')
-            .withArgs(await token0.getAddress(), communityFeeReceiver, 0);
+          await expect(tx).to.not.emit(vault, 'TokensWithdrawal');
+        });
+
+        it('a 100% algebra fee works with a token that reverts on zero transfers', async () => {
+          await vault.connect(other).proposeAlgebraFeeChange(1000);
+          await vault.acceptAlgebraFeeChangeProposal(1000);
+          const token = await (await ethers.getContractFactory('TestERC20NoZeroTransfer')).deploy(AMOUNT);
+          await token.transfer(vault, AMOUNT);
+
+          const tx = await vault.withdrawTokens([{ token: token, to: communityFeeReceiver, amount: AMOUNT }]);
+          await expect(tx).to.changeTokenBalances(token, [algebraFeeReceiver, communityFeeReceiver], [AMOUNT, 0]);
+          await expect(tx).to.not.emit(vault, 'TokensWithdrawal');
         });
 
         it('algebra fee manager can withdraw', async () => {

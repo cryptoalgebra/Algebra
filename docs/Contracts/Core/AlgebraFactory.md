@@ -10,6 +10,15 @@ Is used to deploy pools and its plugins
 *Developer note: Version: Algebra Integral 1.3*
 
 **Inherits:** [IAlgebraFactory](interfaces/IAlgebraFactory.md) [Ownable2Step](https://docs.openzeppelin.com/contracts/5.x/) [AccessControlEnumerable](https://docs.openzeppelin.com/contracts/5.x/) [ReentrancyGuard](https://docs.openzeppelin.com/contracts/5.x/)
+## Modifiers
+### onlyAlgebraFeeManager
+
+```solidity
+modifier onlyAlgebraFeeManager()
+```
+
+
+
 
 ## Public variables
 ### POOLS_ADMINISTRATOR_ROLE
@@ -18,7 +27,7 @@ bytes32 constant POOLS_ADMINISTRATOR_ROLE = 0xb73ce166ead2f8e9add217713a7989e4ed
 ```
 **Selector**: `0xb500a48b`
 
-role that can change communityFee and tickspacing in pools
+role that can change the settings of pools, except the community fee and the community vault
 
 
 ### CUSTOM_POOL_DEPLOYER
@@ -104,6 +113,26 @@ Return the current vaultFactory address
 
 *Developer note: This contract is used to automatically set a vault address in new liquidity pools*
 
+### algebraFeeManager
+```solidity
+address algebraFeeManager
+```
+**Selector**: `0x9d754dde`
+
+Returns the Algebra fee manager, the only address that can change the vault factory, the vaults of pools,
+the default community fee and the community fee of pools
+
+*Developer note: Independent of the owner and the roles: it is the factory deployer initially and can be changed only by itself*
+
+### pendingAlgebraFeeManager
+```solidity
+address pendingAlgebraFeeManager
+```
+**Selector**: `0xb01064ef`
+
+Returns the address that can accept the Algebra fee manager role
+
+
 ### poolByPair
 ```solidity
 mapping(address => mapping(address => address)) poolByPair
@@ -126,7 +155,7 @@ Returns the custom pool address for a customDeployer and a given pair of tokens,
 
 ### POOL_INIT_CODE_HASH
 ```solidity
-bytes32 constant POOL_INIT_CODE_HASH = 0x7ff8fb4508c0bc6b10e334cb09dbf8f24aaab2512b7732147f46e95dd2e6634c
+bytes32 constant POOL_INIT_CODE_HASH = 0xba2ea717bf4070dbd310b812ecdc46d08e90acf2c57a8b9da803c4c1d40dd23c
 ```
 **Selector**: `0xdc6fd8ab`
 
@@ -306,7 +335,7 @@ function setDefaultCommunityFee(uint16 newDefaultCommunityFee) external
 
 
 
-*Developer note: updates default community fee for new pools*
+*Developer note: updates default community fee for new pools. Only the Algebra fee manager can call it*
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
@@ -366,11 +395,34 @@ function setVaultFactory(address newVaultFactory) external
 
 
 
-*Developer note: updates vaultFactory address*
+*Developer note: updates vaultFactory address. Only the Algebra fee manager can call it*
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | newVaultFactory | address | address of new vault factory |
+
+### transferAlgebraFeeManagerRole
+
+```solidity
+function transferAlgebraFeeManagerRole(address newAlgebraFeeManager) external
+```
+**Selector**: `0x50eea0c8`
+
+Starts the transfer of the Algebra fee manager role, the new manager has to accept it.
+Only the Algebra fee manager can call it
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| newAlgebraFeeManager | address | The address that can accept the role |
+
+### acceptAlgebraFeeManagerRole
+
+```solidity
+function acceptAlgebraFeeManagerRole() external
+```
+**Selector**: `0xad6129ac`
+
+Accepts the Algebra fee manager role. Only the pending Algebra fee manager can call it
 
 ### startRenounceOwnership
 

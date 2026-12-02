@@ -103,7 +103,7 @@ contract AlgebraPoolExtension is AlgebraPoolBase, ReentrancyGuard {
   // permissioned actions use reentrancy lock to prevent call from callback (to keep the correct order of events, etc.)
 
   function setCommunityFee(uint16 newCommunityFee) external override onlyUnlocked {
-    _checkIfAdministrator();
+    if (msg.sender != IAlgebraFactory(factory).algebraFeeManager()) revert notAllowed();
     if (
       newCommunityFee > Constants.MAX_COMMUNITY_FEE ||
       newCommunityFee == globalState.communityFee ||
@@ -143,8 +143,8 @@ contract AlgebraPoolExtension is AlgebraPoolBase, ReentrancyGuard {
   }
 
   function setCommunityVault(address newCommunityVault) external override onlyUnlocked {
-    // factory is allowed to set initial vault
-    if (msg.sender != factory) _checkIfAdministrator();
+    // the factory sets the initial vault, after that only the Algebra fee manager can change it
+    if (msg.sender != factory && msg.sender != IAlgebraFactory(factory).algebraFeeManager()) revert notAllowed();
     if (newCommunityVault == address(0) && globalState.communityFee != 0) _setCommunityFee(0);
     _setCommunityFeeVault(newCommunityVault);
   }

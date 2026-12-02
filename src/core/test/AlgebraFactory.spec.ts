@@ -473,8 +473,15 @@ describe('AlgebraFactory', () => {
   });
 
   describe('#setDefaultCommunityFee', () => {
-    it('fails if caller is not owner', async () => {
-      await expect(factory.connect(other).setDefaultCommunityFee(30)).to.be.revertedWithCustomError(factory, 'OwnableUnauthorizedAccount').withArgs(other.address);
+    it('fails if caller is not the Algebra fee manager', async () => {
+      await expect(factory.connect(other).setDefaultCommunityFee(30)).to.be.revertedWithoutReason();
+    });
+
+    it('fails if caller is the owner but not the Algebra fee manager', async () => {
+      await factory.transferAlgebraFeeManagerRole(other.address);
+      await factory.connect(other).acceptAlgebraFeeManagerRole();
+      await expect(factory.setDefaultCommunityFee(30)).to.be.revertedWithoutReason();
+      await expect(factory.connect(other).setDefaultCommunityFee(30)).to.emit(factory, 'DefaultCommunityFee').withArgs(30);
     });
 
     it('fails if new community fee is greater than max fee or equals the current one', async () => {
@@ -558,8 +565,15 @@ describe('AlgebraFactory', () => {
   });
 
   describe('#setVaultFactory', () => {
-    it('fails if caller is not owner', async () => {
-      await expect(factory.connect(other).setVaultFactory(other.address)).to.be.revertedWithCustomError(factory, 'OwnableUnauthorizedAccount').withArgs(other.address);
+    it('fails if caller is not the Algebra fee manager', async () => {
+      await expect(factory.connect(other).setVaultFactory(other.address)).to.be.revertedWithoutReason();
+    });
+
+    it('fails if caller is the owner, but not the Algebra fee manager', async () => {
+      await factory.transferOwnership(other.address);
+      await factory.connect(other).acceptOwnership();
+      await expect(factory.connect(other).setVaultFactory(other.address)).to.be.revertedWithoutReason();
+      await expect(factory.setVaultFactory(other.address)).to.emit(factory, 'VaultFactory').withArgs(other.address);
     });
 
     it('fails if equals current value', async () => {
@@ -575,6 +589,39 @@ describe('AlgebraFactory', () => {
     it('works correct and emits event', async () => {
       await expect(factory.setVaultFactory(other.address)).to.emit(factory, 'VaultFactory').withArgs(other.address);
       expect(await factory.vaultFactory()).to.eq(other.address);
+    });
+  });
+
+  describe('#Algebra fee manager', () => {
+    it('is the factory deployer initially and does not change with the ownership', async () => {
+      expect(await factory.algebraFeeManager()).to.eq(wallet.address);
+      await factory.transferOwnership(other.address);
+      await factory.connect(other).acceptOwnership();
+      expect(await factory.algebraFeeManager()).to.eq(wallet.address);
+    });
+
+    it('stays after the ownership is renounced', async () => {
+      await factory.startRenounceOwnership();
+      await time.increase(86400);
+      await factory.renounceOwnership();
+      await expect(factory.setDefaultCommunityFee(30)).to.emit(factory, 'DefaultCommunityFee').withArgs(30);
+    });
+
+    it('only the Algebra fee manager can transfer the role', async () => {
+      await expect(factory.connect(other).transferAlgebraFeeManagerRole(other.address)).to.be.revertedWithoutReason();
+    });
+
+    it('only the pending Algebra fee manager can accept the role', async () => {
+      await expect(factory.transferAlgebraFeeManagerRole(other.address)).to.emit(factory, 'PendingAlgebraFeeManager').withArgs(other.address);
+      expect(await factory.pendingAlgebraFeeManager()).to.eq(other.address);
+      await expect(factory.acceptAlgebraFeeManagerRole()).to.be.revertedWithoutReason();
+
+      await expect(factory.connect(other).acceptAlgebraFeeManagerRole()).to.emit(factory, 'AlgebraFeeManager').withArgs(other.address);
+      expect(await factory.algebraFeeManager()).to.eq(other.address);
+      expect(await factory.pendingAlgebraFeeManager()).to.eq(ZeroAddress);
+
+      await expect(factory.setDefaultCommunityFee(30)).to.be.revertedWithoutReason();
+      await expect(factory.connect(other).setDefaultCommunityFee(30)).to.emit(factory, 'DefaultCommunityFee').withArgs(30);
     });
   });
 

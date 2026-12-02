@@ -46,8 +46,9 @@ async function main() {
   const algebraFeeShare =  1000 // specified on algebraVault, 100% of community fee by default(3% of all fees)
   const defaultCommunityFee = 30 // 3% by default
 
-  const setCommunityFeeTx = await factory.setDefaultCommunityFee(defaultCommunityFee)
-  await setCommunityFeeTx.wait()
+  // the deployer is the Algebra fee manager of the factory initially
+  const setDefaultCommunityFeeTx = await factory.setDefaultCommunityFee(defaultCommunityFee)
+  await setDefaultCommunityFeeTx.wait()
 
   const changeAlgebraFeeReceiverTx = await vault.changeAlgebraFeeReceiver(algebraFeeRecipient)
   await changeAlgebraFeeReceiverTx.wait()

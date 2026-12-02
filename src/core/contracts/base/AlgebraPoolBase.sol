@@ -155,6 +155,7 @@ abstract contract AlgebraPoolBase is IAlgebraPool, Timestamp {
     // as in the swap, the hook is not called for swaps by the plugin itself, so they pay the pool fee
     if (Plugins.hasFlag(pluginConfig, Plugins.DYNAMIC_FEE) && sender != _plugin) {
       fee = IAlgebraDynamicFeePlugin(_plugin).getSwapFee(sender, recipient, zeroToOne, amountRequired, limitSqrtPrice, withPaymentInAdvance, data);
+      if (fee >= Constants.FEE_DENOMINATOR) revert invalidOverrideFee(); // as in the swap
     }
   }
 
