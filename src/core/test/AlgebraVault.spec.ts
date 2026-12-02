@@ -167,7 +167,7 @@ describe('AlgebraCommunityVault', () => {
           const token = await (await ethers.getContractFactory('TestERC20NoZeroTransfer')).deploy(AMOUNT);
           await token.transfer(vault, AMOUNT);
 
-          const tx = await vault.withdrawTokens([{ token: token, to: communityFeeReceiver, amount: AMOUNT }]);
+          const tx = await vault.withdrawTokens([{ token: token, amount: AMOUNT }]);
           await expect(tx).to.changeTokenBalances(token, [algebraFeeReceiver, communityFeeReceiver], [AMOUNT, 0]);
           await expect(tx).to.not.emit(vault, 'TokensWithdrawal');
         });
