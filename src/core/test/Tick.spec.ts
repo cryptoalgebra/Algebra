@@ -5,10 +5,54 @@ import { expect } from './shared/expect';
 
 describe('Tick', () => {
   let tickTest: TickTest;
+  const noFees = { feeBelow: 0, feeAbove: 0, hasCustomFee: false };
 
   beforeEach('deploy TickTest', async () => {
     const tickTestFactory = await ethers.getContractFactory('TickTest');
     tickTest = (await tickTestFactory.deploy()) as any as TickTest;
+  });
+
+  describe('tick fees', () => {
+    for (const [feeBelow, feeAbove] of [
+      [0, 0],
+      [100, 3000],
+    ]) {
+      it(`preserves ${feeBelow}/${feeAbove} on partial burn and clears it on removal`, async () => {
+        await tickTest.init();
+        await tickTest.insertTick(2, -887272, 887272);
+        await tickTest.setTick(2, {
+          liquidityTotal: 50,
+          liquidityDelta: 50,
+          prevTick: -887272,
+          nextTick: 887272,
+          feeBelow,
+          feeAbove,
+          hasCustomFee: true,
+          outerFeeGrowth0Token: 3,
+          outerFeeGrowth1Token: 7,
+        });
+
+        expect(await tickTest.update.staticCall(2, 4, -20, 30, 70, false)).to.eq(false);
+        await tickTest.update(2, 4, -20, 30, 70, false);
+        const tick = await tickTest.ticks(2);
+        expect(tick.liquidityTotal).to.eq(30);
+        expect(tick.hasCustomFee).to.eq(true);
+        expect(tick.feeBelow).to.eq(feeBelow);
+        expect(tick.feeAbove).to.eq(feeAbove);
+
+        expect(await tickTest.update.staticCall(2, 4, -30, 30, 70, false)).to.eq(true);
+        await tickTest.update(2, 4, -30, 30, 70, false);
+        await tickTest.removeTick(2);
+        expect((await tickTest.ticks(2)).hasCustomFee).to.eq(false);
+
+        await tickTest.update(2, 4, 25, 30, 70, false);
+        await tickTest.insertTick(2, -887272, 887272);
+        const reminted = await tickTest.ticks(2);
+        expect(reminted.hasCustomFee).to.eq(false);
+        expect(reminted.feeBelow).to.eq(0);
+        expect(reminted.feeAbove).to.eq(0);
+      });
+    }
   });
 
   describe('#getInnerFeeGrowth', () => {
@@ -32,6 +76,7 @@ describe('Tick', () => {
         liquidityDelta: 0,
         prevTick: 0,
         nextTick: 0,
+        ...noFees,
       });
       const { innerFeeGrowth0Token, innerFeeGrowth1Token } = await tickTest.getInnerFeeGrowth(-2, 2, 0, 15, 15);
       expect(innerFeeGrowth0Token).to.eq(13);
@@ -46,6 +91,7 @@ describe('Tick', () => {
         liquidityDelta: 0,
         prevTick: 0,
         nextTick: 0,
+        ...noFees,
       });
       const { innerFeeGrowth0Token, innerFeeGrowth1Token } = await tickTest.getInnerFeeGrowth(-2, 2, 0, 15, 15);
       expect(innerFeeGrowth0Token).to.eq(13);
@@ -60,6 +106,7 @@ describe('Tick', () => {
         liquidityDelta: 0,
         prevTick: 0,
         nextTick: 0,
+        ...noFees,
       });
       await tickTest.setTick(2, {
         outerFeeGrowth0Token: 4,
@@ -68,6 +115,7 @@ describe('Tick', () => {
         liquidityDelta: 0,
         prevTick: 0,
         nextTick: 0,
+        ...noFees,
       });
       const { innerFeeGrowth0Token, innerFeeGrowth1Token } = await tickTest.getInnerFeeGrowth(-2, 2, 0, 15, 15);
       expect(innerFeeGrowth0Token).to.eq(9);
@@ -82,6 +130,7 @@ describe('Tick', () => {
         liquidityDelta: 0,
         prevTick: 0,
         nextTick: 0,
+        ...noFees,
       });
       await tickTest.setTick(2, {
         outerFeeGrowth0Token: 3,
@@ -90,6 +139,7 @@ describe('Tick', () => {
         liquidityDelta: 0,
         prevTick: 0,
         nextTick: 0,
+        ...noFees,
       });
       const { innerFeeGrowth0Token, innerFeeGrowth1Token } = await tickTest.getInnerFeeGrowth(-2, 2, 0, 15, 15);
       expect(innerFeeGrowth0Token).to.eq(16);
@@ -117,9 +167,10 @@ describe('Tick', () => {
       const maxLiquidityPerTick = await tickTest.maxLiquidityPerTick();
       await tickTest.update(0, 0, maxLiquidityPerTick / 2n, 0, 0, false);
       await tickTest.update(0, 0, maxLiquidityPerTick / 2n, 0, 0, true);
-      await expect(
-        tickTest.update(0, 0, maxLiquidityPerTick / 2n, 0, 0, false)
-      ).to.be.revertedWithCustomError(tickTest, 'liquidityOverflow');
+      await expect(tickTest.update(0, 0, maxLiquidityPerTick / 2n, 0, 0, false)).to.be.revertedWithCustomError(
+        tickTest,
+        'liquidityOverflow',
+      );
     });
     it('nets the liquidity based on upper flag', async () => {
       await tickTest.update(0, 0, 2, 0, 0, false);
@@ -167,6 +218,7 @@ describe('Tick', () => {
         liquidityDelta: 4,
         prevTick: 0,
         nextTick: 0,
+        ...noFees,
       });
       const before = await tickTest.ticks(2);
       expect(before.outerFeeGrowth0Token).to.eq(1);
@@ -191,6 +243,7 @@ describe('Tick', () => {
         liquidityDelta: 4,
         prevTick: 0,
         nextTick: 0,
+        ...noFees,
       });
       await tickTest.cross(2, 7, 9);
       const { outerFeeGrowth0Token, outerFeeGrowth1Token } = await tickTest.ticks(2);
@@ -205,6 +258,7 @@ describe('Tick', () => {
         liquidityDelta: 4,
         prevTick: 0,
         nextTick: 0,
+        ...noFees,
       });
       await tickTest.cross(2, 7, 9);
       await tickTest.cross(2, 7, 9);

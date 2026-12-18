@@ -20,7 +20,7 @@ abstract contract TickStructure is AlgebraPoolBase {
   // the leaves of the tree are stored in `tickTable`
 
   constructor() {
-    ticks.initTickState();
+    _ticks.initTickState();
   }
 
   /// @notice Used to add or remove a tick from a doubly linked list and search tree
@@ -42,7 +42,7 @@ abstract contract TickStructure is AlgebraPoolBase {
     bool remove
   ) internal returns (int24, int24, uint32) {
     if (remove) {
-      (int24 prevTick, int24 nextTick) = ticks.removeTick(tick);
+      (int24 prevTick, int24 nextTick) = _ticks.removeTick(tick);
       if (prevInitializedTick == tick) prevInitializedTick = prevTick;
       else if (nextInitializedTick == tick) nextInitializedTick = nextTick;
     } else {
@@ -54,9 +54,9 @@ abstract contract TickStructure is AlgebraPoolBase {
         else prevInitializedTick = tick;
       } else {
         nextTick = tickTable.getNextTick(tickTreeSecondLayer, oldTickTreeRoot, tick);
-        prevTick = ticks[nextTick].prevTick;
+        prevTick = _ticks[nextTick].prevTick;
       }
-      ticks.insertTick(tick, prevTick, nextTick);
+      _ticks.insertTick(tick, prevTick, nextTick);
     }
 
     uint32 newTickTreeRoot = tickTable.toggleTick(tickTreeSecondLayer, oldTickTreeRoot, tick);
