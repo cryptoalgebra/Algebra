@@ -72,6 +72,13 @@ interface IAlgebraPoolState {
       uint256 outerFeeGrowth1Token
     );
 
+  /// @notice Returns the swap fees configured for a specific tick
+  /// @param tick The tick to look up
+  /// @return feeBelow The fee in hundredths of a bip after crossing the tick from right to left
+  /// @return feeAbove The fee in hundredths of a bip after crossing the tick from left to right
+  /// @return hasCustomFee Whether crossing the tick sets the fee, which can be zero
+  function tickFees(int24 tick) external view returns (uint16 feeBelow, uint16 feeAbove, bool hasCustomFee);
+
   /// @notice The amounts of token0 and token1 accumulated for the vault
   /// @dev The vault claims them with `claimCommunityFee`
   /// @return communityFeePending0 The amount of token0 accumulated for the vault

@@ -139,11 +139,11 @@ abstract contract SwapCalculation is AlgebraPoolBase {
 
           int128 liquidityDelta;
           if (zeroToOne) {
-            (liquidityDelta, cache.prevInitializedTick, ) = ticks.cross(step.nextTick, feeGrowth0, feeGrowth1);
+            (liquidityDelta, cache.prevInitializedTick, ) = _ticks.cross(step.nextTick, feeGrowth0, feeGrowth1);
             liquidityDelta = -liquidityDelta;
             (currentTick, cache.nextInitializedTick) = (step.nextTick - 1, step.nextTick);
           } else {
-            (liquidityDelta, , cache.nextInitializedTick) = ticks.cross(step.nextTick, feeGrowth0, feeGrowth1);
+            (liquidityDelta, , cache.nextInitializedTick) = _ticks.cross(step.nextTick, feeGrowth0, feeGrowth1);
             (currentTick, cache.prevInitializedTick) = (step.nextTick, step.nextTick);
           }
           // the step input without the fee, as the fee may be in the output token

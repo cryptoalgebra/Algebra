@@ -17,6 +17,9 @@ library TickManagement {
     int128 liquidityDelta; // amount of net liquidity added (subtracted) when tick is crossed left-right (right-left),
     int24 prevTick;
     int24 nextTick;
+    uint16 feeBelow; // absolute fee after crossing toward lower prices
+    uint16 feeAbove; // absolute fee after crossing toward higher prices
+    bool hasCustomFee; // both rates may explicitly be zero
     // fee growth per unit of liquidity on the _other_ side of this tick (relative to the current tick)
     // only has relative meaning, not absolute — the value depends on when the tick is initialized
     uint256 outerFeeGrowth0Token;

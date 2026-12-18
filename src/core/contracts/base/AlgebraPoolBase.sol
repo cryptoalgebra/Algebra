@@ -64,8 +64,7 @@ abstract contract AlgebraPoolBase is IAlgebraPool, Timestamp {
   /// @inheritdoc IAlgebraPoolState
   GlobalState public override globalState;
 
-  /// @inheritdoc IAlgebraPoolState
-  mapping(int24 => TickManagement.Tick) public override ticks;
+  mapping(int24 => TickManagement.Tick) internal _ticks;
 
   /// @dev The amounts of token0 and token1 accumulated for the vault, a part of the reserves
   uint128 internal communityFeePending0;
@@ -107,6 +106,32 @@ abstract contract AlgebraPoolBase is IAlgebraPool, Timestamp {
     if (_plugin != address(0)) {
       _setPlugin(_plugin);
     }
+  }
+
+  /// @inheritdoc IAlgebraPoolState
+  function ticks(
+    int24 tick
+  )
+    external
+    view
+    override
+    returns (
+      uint256 liquidityTotal,
+      int128 liquidityDelta,
+      int24 prevTick,
+      int24 nextTick,
+      uint256 outerFeeGrowth0Token,
+      uint256 outerFeeGrowth1Token
+    )
+  {
+    TickManagement.Tick storage data = _ticks[tick];
+    return (data.liquidityTotal, data.liquidityDelta, data.prevTick, data.nextTick, data.outerFeeGrowth0Token, data.outerFeeGrowth1Token);
+  }
+
+  /// @inheritdoc IAlgebraPoolState
+  function tickFees(int24 tick) external view override returns (uint16 feeBelow, uint16 feeAbove, bool hasCustomFee) {
+    TickManagement.Tick storage data = _ticks[tick];
+    return (data.feeBelow, data.feeAbove, data.hasCustomFee);
   }
 
   /// @inheritdoc IAlgebraPoolState
