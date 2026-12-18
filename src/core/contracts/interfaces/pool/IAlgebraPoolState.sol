@@ -109,9 +109,10 @@ interface IAlgebraPoolState {
   /// @return The fee growth accumulator for token1
   function totalFeeGrowth1Token() external view returns (uint256);
 
-  /// @notice The fee for a swap with the given parameters: the one from the dynamic fee plugin if enabled, otherwise the pool fee
+  /// @notice The initial fee for a swap with the given parameters: the one from the dynamic fee plugin if enabled, otherwise the pool fee
   /// @dev The parameters are the ones the `beforeSwap` hook gets. The dynamic fee may differ from the fee of the actual swap
-  /// if the plugin changes its state in the `beforeSwap` hook, see the `SwapFee` event for the fee applied to each swap.
+  /// if the plugin changes its state in the `beforeSwap` hook, see the `SwapFee` event for the initial fee of each swap.
+  /// Crossing a configured tick changes the fee for subsequent steps.
   /// Swaps by the plugin itself (`sender` is the plugin) pay the pool fee, as the hook is not called for them.
   /// Reverts if the dynamic fee is enabled but the plugin does not implement `IAlgebraDynamicFeePlugin` or returns the fee of 100% or more
   /// @dev **important security note: caller should check reentrancy lock to prevent read-only reentrancy**
