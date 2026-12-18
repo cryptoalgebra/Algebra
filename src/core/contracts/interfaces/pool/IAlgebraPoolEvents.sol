@@ -106,6 +106,13 @@ interface IAlgebraPoolEvents {
   /// @param fee The current fee in hundredths of a bip, i.e. 1e-6
   event Fee(uint16 fee);
 
+  /// @notice Emitted for each tick configured by setTickFees
+  /// @param tick The updated tick
+  /// @param feeBelow The fee in hundredths of a bip after crossing from right to left
+  /// @param feeAbove The fee in hundredths of a bip after crossing from left to right
+  /// @param hasCustomFee Whether crossing the tick sets the fee
+  event TickFees(int24 indexed tick, uint16 feeBelow, uint16 feeAbove, bool hasCustomFee);
+
   /// @notice Emitted when the community vault address changes
   /// @param newCommunityVault New community vault
   event CommunityVault(address newCommunityVault);

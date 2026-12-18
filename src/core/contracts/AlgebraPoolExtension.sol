@@ -156,4 +156,27 @@ contract AlgebraPoolExtension is AlgebraPoolBase, ReentrancyGuard {
     if (isDynamicFeeEnabled) revert dynamicFeeActive();
     _setFee(newFee);
   }
+
+  function setTickFees(uint64[] calldata newTickFees, uint16 currentFee) external override onlyUnlocked {
+    if (msg.sender != plugin) _checkIfAdministrator();
+    if (globalState.pluginConfig.hasFlag(Plugins.DYNAMIC_FEE)) revert dynamicFeeActive();
+    if (newTickFees.length == 0) revert invalidTickFees();
+
+    for (uint256 i; i < newTickFees.length; ++i) {
+      uint64 entry = newTickFees[i];
+      int24 tick = int24(uint24(entry));
+      uint16 feeBelow = uint16(entry >> 24);
+      uint16 feeAbove = uint16(entry >> 40);
+      bool hasCustomFee = entry >> 56 == 1;
+      // Only the tick index may be set when clearing a custom fee
+      if (!hasCustomFee && entry >> 24 != 0) revert invalidTickFees();
+
+      TickManagement.Tick storage data = _ticks[tick];
+      if (data.liquidityTotal == 0) revert tickIsNotInitialized();
+      (data.feeBelow, data.feeAbove, data.hasCustomFee) = (feeBelow, feeAbove, hasCustomFee);
+      emit TickFees(tick, feeBelow, feeAbove, hasCustomFee);
+    }
+
+    _setFee(currentFee);
+  }
 }

@@ -82,6 +82,12 @@ contract TestAlgebraReentrantCallee is IAlgebraSwapCallback {
     } catch (bytes memory reason) {
       require(bytes4(reason) == desiredSelector);
     }
+    // try to reenter setTickFees
+    try IAlgebraPool(msg.sender).setTickFees(new uint64[](1), 120) {
+      revert('setTickFees was not locked');
+    } catch (bytes memory reason) {
+      require(bytes4(reason) == desiredSelector);
+    }
     // try to reenter setCommunityVault
     try IAlgebraPool(msg.sender).setCommunityVault(address(this)) {
       revert('setCommunityVault was not locked');
