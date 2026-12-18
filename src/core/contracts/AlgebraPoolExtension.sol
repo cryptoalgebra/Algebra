@@ -159,7 +159,6 @@ contract AlgebraPoolExtension is AlgebraPoolBase, ReentrancyGuard {
 
   function setTickFees(uint64[] calldata newTickFees, uint16 currentFee) external override onlyUnlocked {
     if (msg.sender != plugin) _checkIfAdministrator();
-    if (globalState.pluginConfig.hasFlag(Plugins.DYNAMIC_FEE)) revert dynamicFeeActive();
     if (newTickFees.length == 0) revert invalidTickFees();
 
     for (uint256 i; i < newTickFees.length; ++i) {

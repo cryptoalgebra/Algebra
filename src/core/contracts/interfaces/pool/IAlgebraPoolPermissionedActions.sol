@@ -39,7 +39,7 @@ interface IAlgebraPoolPermissionedActions {
   /// @param newFee The new fee value
   function setFee(uint16 newFee) external;
 
-  /// @notice Set fees for initialized ticks and the current pool fee while dynamic fee is disabled
+  /// @notice Set fees for initialized ticks and the current pool fee
   /// @dev Only factory owner, POOLS_ADMINISTRATOR_ROLE role or the connected plugin. The caller is responsible
   /// for consistency between ticks and the current fee. Repeated entries are applied in order.
   /// @param newTickFees Each entry packs int24 tick in bits 0-23, uint16 feeBelow in bits 24-39 and uint16 feeAbove in bits 40-55.

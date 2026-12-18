@@ -101,10 +101,12 @@ describe('AlgebraPoolExtension', () => {
       expect((await pool.globalState()).lastFee).to.eq(20);
     });
 
-    it('reverts when dynamic fee is enabled', async () => {
+    it('sets tick fees while dynamic fee is enabled', async () => {
       await pool.setPlugin(wallet.address);
       await pool.setPluginConfig(129);
-      await expect(pool.setTickFees([pack(top, 1, 2)], 1)).to.be.revertedWithCustomError(pool, 'dynamicFeeActive');
+      await pool.setTickFees([pack(top, 1, 2)], 1);
+      expect(await pool.tickFees(top)).to.deep.eq([1n, 2n, true]);
+      expect((await pool.globalState()).lastFee).to.eq(1);
     });
 
     it('clears fees on the last burn and leaves a reminted tick unconfigured', async () => {

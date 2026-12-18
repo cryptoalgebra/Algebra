@@ -1,6 +1,6 @@
 import { ethers } from 'hardhat';
 import { Wallet } from 'ethers';
-import { loadFixture } from '@nomicfoundation/hardhat-network-helpers';
+import { loadFixture, takeSnapshot } from '@nomicfoundation/hardhat-network-helpers';
 import { expect } from './shared/expect';
 
 import { poolFixture } from './shared/fixtures';
@@ -82,6 +82,112 @@ describe('AlgebraPool fee mode', () => {
     if (feeMode !== FEE_MODE_DEFAULT) await pool.setFeeMode(feeMode);
     await mint(wallet.address, minTick, maxTick, expandTo18Decimals(2));
   }
+
+  describe('tick fees', () => {
+    const pack = (tick: number, below: number, above: number) =>
+      (1n << 56n) | (BigInt(above) << 40n) | (BigInt(below) << 24n) | BigInt.asUintN(24, BigInt(tick));
+    let tickMath: TickMathTest;
+
+    beforeEach(async () => {
+      await initializeWithLiquidity();
+      await mint(wallet.address, -60, 60, expandTo18Decimals(1));
+      await mint(wallet.address, -120, 120, expandTo18Decimals(1));
+      tickMath = (await (await ethers.getContractFactory('TickMathTest')).deploy()) as any as TickMathTest;
+    });
+
+    for (const zeroToOne of [true, false]) {
+      const sign = zeroToOne ? -1 : 1;
+      const boundary = 60 * sign;
+      const entry = zeroToOne ? pack(boundary, 3000, 100) : pack(boundary, 100, 3000);
+
+      for (const mode of [FEE_MODE_DEFAULT, FEE_MODE_TOKEN0, FEE_MODE_TOKEN1]) {
+        it(`matches separate swaps at the boundary, zeroToOne=${zeroToOne}, mode=${mode}`, async () => {
+          if (mode !== FEE_MODE_DEFAULT) await pool.setFeeMode(mode);
+          const swap = zeroToOne ? swapExact0For1 : swapExact1For0;
+          const limit = await tickMath.getSqrtRatioAtTick(180 * sign);
+          const amount = expandTo18Decimals(1);
+          const state = async () => [
+            await token0.balanceOf(wallet.address),
+            await token1.balanceOf(wallet.address),
+            await pool.totalFeeGrowth0Token(),
+            await pool.totalFeeGrowth1Token(),
+            await pool.getCommunityFeePending(),
+            await pool.ticks(boundary),
+            await pool.globalState(),
+          ];
+          const snapshot = await takeSnapshot();
+          await pool.setFee(100);
+          await swap(amount, wallet.address, await tickMath.getSqrtRatioAtTick(boundary));
+          await pool.setFee(3000);
+          await swap(amount, wallet.address, limit);
+          const expected = await state();
+
+          await snapshot.restore();
+          await pool.setTickFees([entry], 100);
+          await expect(swap(amount, wallet.address, limit))
+            .to.emit(pool, 'Fee')
+            .withArgs(3000);
+          expect(await state()).to.deep.eq(expected);
+        });
+      }
+
+      it(`persists the fee at an exact boundary and reverses on the next swap, zeroToOne=${zeroToOne}`, async () => {
+        await pool.setTickFees([entry], 100);
+        const swap = zeroToOne ? swapExact0For1SupportingFee : swapExact1For0SupportingFee;
+        await swap(expandTo18Decimals(1), wallet.address, await tickMath.getSqrtRatioAtTick(boundary));
+        const { tick, lastFee } = await pool.globalState();
+        expect(tick).to.eq(zeroToOne ? boundary - 1 : boundary);
+        expect(lastFee).to.eq(3000);
+        const reverse = zeroToOne ? swap1ForExact0 : swap0ForExact1;
+        await reverse(1000000, wallet.address);
+        expect((await pool.globalState()).lastFee).to.eq(100);
+      });
+    }
+
+    it('applies zero and then the maximum fee in the same exact output swap', async () => {
+      await pool.setTickFees([pack(60, 100, 0), pack(120, 0, 65535)], 100);
+      await swap1ForExact0(expandTo18Decimals(1) / 20n, wallet.address);
+      expect((await pool.globalState()).lastFee).to.eq(65535);
+      const first = await pool.ticks(60);
+      const second = await pool.ticks(120);
+      expect(first.outerFeeGrowth1Token).to.be.gt(0);
+      expect(second.outerFeeGrowth1Token).to.eq(first.outerFeeGrowth1Token);
+      expect(await pool.totalFeeGrowth1Token()).to.be.gt(second.outerFeeGrowth1Token);
+    });
+
+    describe('with a dynamic initial fee', () => {
+      let plugin: MockPoolPlugin;
+
+      beforeEach(async () => {
+        plugin = (await (await ethers.getContractFactory('MockPoolPlugin')).deploy(pool)) as any as MockPoolPlugin;
+        await pool.setPlugin(plugin);
+        await pool.setPluginConfig(129);
+        await pool.setTickFees([pack(60, 100, 3000)], 100);
+      });
+
+      it('charges the override up to the configured tick and the tick fee afterwards', async () => {
+        await plugin.setDynamicFee(0);
+        await swapExact1For0(expandTo18Decimals(1), wallet.address, await tickMath.getSqrtRatioAtTick(180));
+        expect((await pool.ticks(60)).outerFeeGrowth1Token).to.eq(0);
+        expect((await pool.ticks(120)).outerFeeGrowth1Token).to.be.gt(0);
+        expect((await pool.globalState()).lastFee).to.eq(3000);
+      });
+
+      it('persists the tick fee even when it equals the initial override', async () => {
+        await plugin.setDynamicFee(3000);
+        await expect(swapExact1For0(expandTo18Decimals(1), wallet.address, await tickMath.getSqrtRatioAtTick(60)))
+          .to.emit(pool, 'Fee')
+          .withArgs(3000);
+        expect((await pool.globalState()).lastFee).to.eq(3000);
+      });
+
+      it('does not persist a uint24 override when crossing only ordinary ticks', async () => {
+        await plugin.setDynamicFee(100000);
+        await expect(swapExact0For1(expandTo18Decimals(1), wallet.address, await tickMath.getSqrtRatioAtTick(-180))).not.to.emit(pool, 'Fee');
+        expect((await pool.globalState()).lastFee).to.eq(100);
+      });
+    });
+  });
 
   describe('#setFeeMode', () => {
     it('is off by default', async () => {
