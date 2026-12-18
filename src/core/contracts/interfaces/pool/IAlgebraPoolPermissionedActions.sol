@@ -39,6 +39,14 @@ interface IAlgebraPoolPermissionedActions {
   /// @param newFee The new fee value
   function setFee(uint16 newFee) external;
 
+  /// @notice Set fees for initialized ticks and the current pool fee while dynamic fee is disabled
+  /// @dev Only factory owner, POOLS_ADMINISTRATOR_ROLE role or the connected plugin. The caller is responsible
+  /// for consistency between ticks and the current fee. Repeated entries are applied in order.
+  /// @param newTickFees Each entry packs int24 tick in bits 0-23, uint16 feeBelow in bits 24-39 and uint16 feeAbove in bits 40-55.
+  /// Set bit 56 to enable custom fees, including zero. To clear a tick, pass only its low 24 bits. Bits 57-63 must be zero.
+  /// @param currentFee The fee at the current price in hundredths of a bip
+  function setTickFees(uint64[] calldata newTickFees, uint16 currentFee) external;
+
   /// @notice Forces balances to match reserves. Excessive tokens will be distributed between active LPs
   /// @dev Only plugin can call this function
   function sync() external;

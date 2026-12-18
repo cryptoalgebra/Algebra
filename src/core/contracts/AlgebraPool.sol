@@ -584,6 +584,11 @@ contract AlgebraPool is AlgebraPoolBase, TickStructure, ReentrancyGuard, Positio
     _delegateToExtension();
   }
 
+  /// @inheritdoc IAlgebraPoolPermissionedActions
+  function setTickFees(uint64[] calldata, uint16) external override {
+    _delegateToExtension();
+  }
+
   /// @dev using function to save bytecode
   function _checkIfPlugin() private view {
     if (msg.sender != plugin) revert notAllowed();

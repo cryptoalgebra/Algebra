@@ -62,7 +62,7 @@ contract AlgebraFactory is IAlgebraFactory, Ownable2Step, AccessControlEnumerabl
 
   /// @inheritdoc IAlgebraFactory
   /// @dev keccak256 of AlgebraPool init bytecode. Used to compute pool address deterministically
-  bytes32 public constant POOL_INIT_CODE_HASH = 0xf5df897801b832f3280c4aa62a552c0efd4bb96e6acb7ba13d52b90e78ccff00;
+  bytes32 public constant POOL_INIT_CODE_HASH = 0x568038fe85a52fe59f6a7a98fb1ac81b57af92b33bdfeaac2b96099f119cc378;
 
   constructor(address _poolDeployer) Ownable(msg.sender) {
     require(_poolDeployer != address(0));
