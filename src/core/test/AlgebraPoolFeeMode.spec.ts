@@ -158,6 +158,82 @@ describe('AlgebraPool fee mode', () => {
       expect(await pool.totalFeeGrowth1Token()).to.be.gt(second.outerFeeGrowth1Token);
     });
 
+    describe('randomized tick fees', () => {
+      const seed = Number(process.env.TICK_FEE_SEED ?? 17321);
+      const runs = Number(process.env.TICK_FEE_RUNS ?? 18);
+
+      for (let run = 0; run < runs; ++run) {
+        it(`matches manual fee changes and restores the initial fee on reversal, seed ${seed}, run ${run}`, async () => {
+          let state = (seed + Math.imul(run, 0x9e3779b9)) >>> 0;
+          const random = (limit: number) => {
+            state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+            return Math.floor((state / 2 ** 32) * limit);
+          };
+          const down = run % 2 === 0;
+          const sign = down ? -1 : 1;
+          const mode = Math.floor(run / 2) % 3;
+          const swaps = down
+            ? [swapExact0For1, swap0ForExact1, swapExact0For1SupportingFee]
+            : [swapExact1For0, swap1ForExact0, swapExact1For0SupportingFee];
+          const swap = swaps[Math.floor(run / 6) % swaps.length];
+          const rates = [random(65536), run % 4 === 0 ? 0 : random(65536), run % 4 === 1 ? 65535 : random(65536)];
+          const first = 60 * sign;
+          const last = 180 * sign;
+          const price = (tick: number) => tickMath.getSqrtRatioAtTick(tick);
+          const limit = await price((181 + random(119)) * sign);
+          const amount = expandTo18Decimals(1);
+          await mint(wallet.address, -180, 180, BigInt(1 + random(1000000)) * 10n ** 12n);
+          if (mode !== FEE_MODE_DEFAULT) await pool.setFeeMode(mode);
+          if (run % 5 !== 0) await pool.setCommunityFee(run % 5 === 1 ? 1000 : 1 + random(999));
+          await pool.setFee(rates[0]);
+
+          const readState = () =>
+            Promise.all([
+              pool.globalState(),
+              pool.liquidity(),
+              pool.getReserves(),
+              pool.getCommunityFeePending(),
+              pool.totalFeeGrowth0Token(),
+              pool.totalFeeGrowth1Token(),
+              token0.balanceOf(wallet.address),
+              token1.balanceOf(wallet.address),
+              pool.ticks(first),
+              pool.ticks(120 * sign),
+              pool.ticks(last),
+              pool.tickTable(down ? -1 : 0),
+              pool.tickTreeRoot(),
+            ]);
+
+          // The reference uses ordinary ticks and manually sets the fee at both boundaries.
+          const snapshot = await takeSnapshot();
+          await swap(amount, wallet.address, await price(first));
+          await pool.setFee(rates[1]);
+          await swap(amount, wallet.address, await price(last));
+          await pool.setFee(rates[2]);
+          await swap(amount, wallet.address, limit);
+          const expected = await readState();
+          await snapshot.restore();
+
+          const entry = (tick: number, from: number, to: number) =>
+            down ? pack(tick, to, from) : pack(tick, from, to);
+          const batch = [entry(first, rates[0], rates[1]), entry(last, rates[1], rates[2])];
+          const before = await readState();
+          await pool.setTickFees(batch);
+          expect(await readState()).to.deep.eq(before);
+          await swap(amount, wallet.address, limit);
+          expect((await pool.globalState()).price).to.eq(limit);
+          expect(await readState()).to.deep.eq(expected);
+
+          const reverse = down ? swapExact1For0 : swapExact0For1;
+          await reverse(amount, wallet.address, await price(0));
+          const { lastFee, price: finalPrice } = await pool.globalState();
+          expect(finalPrice).to.eq(1n << 96n);
+          expect(lastFee).to.eq(rates[0]);
+          expect(await pool.liquidity()).to.eq(before[1]);
+        });
+      }
+    });
+
     describe('with a dynamic initial fee', () => {
       let plugin: MockPoolPlugin;
 
