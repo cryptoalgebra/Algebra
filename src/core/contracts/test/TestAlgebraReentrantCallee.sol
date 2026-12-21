@@ -83,7 +83,7 @@ contract TestAlgebraReentrantCallee is IAlgebraSwapCallback {
       require(bytes4(reason) == desiredSelector);
     }
     // try to reenter setTickFees
-    try IAlgebraPool(msg.sender).setTickFees(new uint64[](1), 120) {
+    try IAlgebraPool(msg.sender).setTickFees(new uint64[](1)) {
       revert('setTickFees was not locked');
     } catch (bytes memory reason) {
       require(bytes4(reason) == desiredSelector);

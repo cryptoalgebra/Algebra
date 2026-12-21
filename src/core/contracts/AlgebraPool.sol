@@ -585,7 +585,7 @@ contract AlgebraPool is AlgebraPoolBase, TickStructure, ReentrancyGuard, Positio
   }
 
   /// @inheritdoc IAlgebraPoolPermissionedActions
-  function setTickFees(uint64[] calldata, uint16) external override {
+  function setTickFees(uint64[] calldata) external override {
     _delegateToExtension();
   }
 

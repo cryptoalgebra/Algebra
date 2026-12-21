@@ -123,7 +123,8 @@ describe('AlgebraPool fee mode', () => {
           const expected = await state();
 
           await snapshot.restore();
-          await pool.setTickFees([entry], 100);
+          await pool.setTickFees([entry]);
+          await pool.setFee(100);
           await expect(swap(amount, wallet.address, limit))
             .to.emit(pool, 'Fee')
             .withArgs(3000);
@@ -132,7 +133,8 @@ describe('AlgebraPool fee mode', () => {
       }
 
       it(`persists the fee at an exact boundary and reverses on the next swap, zeroToOne=${zeroToOne}`, async () => {
-        await pool.setTickFees([entry], 100);
+        await pool.setTickFees([entry]);
+        await pool.setFee(100);
         const swap = zeroToOne ? swapExact0For1SupportingFee : swapExact1For0SupportingFee;
         await swap(expandTo18Decimals(1), wallet.address, await tickMath.getSqrtRatioAtTick(boundary));
         const { tick, lastFee } = await pool.globalState();
@@ -145,7 +147,8 @@ describe('AlgebraPool fee mode', () => {
     }
 
     it('applies zero and then the maximum fee in the same exact output swap', async () => {
-      await pool.setTickFees([pack(60, 100, 0), pack(120, 0, 65535)], 100);
+      await pool.setTickFees([pack(60, 100, 0), pack(120, 0, 65535)]);
+      await pool.setFee(100);
       await swap1ForExact0(expandTo18Decimals(1) / 20n, wallet.address);
       expect((await pool.globalState()).lastFee).to.eq(65535);
       const first = await pool.ticks(60);
@@ -161,8 +164,9 @@ describe('AlgebraPool fee mode', () => {
       beforeEach(async () => {
         plugin = (await (await ethers.getContractFactory('MockPoolPlugin')).deploy(pool)) as any as MockPoolPlugin;
         await pool.setPlugin(plugin);
+        await pool.setFee(100);
         await pool.setPluginConfig(129);
-        await pool.setTickFees([pack(60, 100, 3000)], 100);
+        await pool.setTickFees([pack(60, 100, 3000)]);
       });
 
       it('charges the override up to the configured tick and the tick fee afterwards', async () => {
