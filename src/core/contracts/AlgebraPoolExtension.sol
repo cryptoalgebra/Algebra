@@ -149,15 +149,13 @@ contract AlgebraPoolExtension is AlgebraPoolBase, ReentrancyGuard {
     _setCommunityFeeVault(newCommunityVault);
   }
 
-  function setFee(uint16 newFee) external override {
-    _checkIfAdministrator();
-    bool isDynamicFeeEnabled = globalState.pluginConfig.hasFlag(Plugins.DYNAMIC_FEE);
-    if (!globalState.unlocked) revert locked();
-    if (isDynamicFeeEnabled) revert dynamicFeeActive();
+  function setFee(uint16 newFee) external override onlyUnlocked {
+    if (msg.sender != plugin) _checkIfAdministrator();
+    if (globalState.pluginConfig.hasFlag(Plugins.DYNAMIC_FEE)) revert dynamicFeeActive();
     _setFee(newFee);
   }
 
-  function setTickFees(uint64[] calldata newTickFees, uint16 currentFee) external override onlyUnlocked {
+  function setTickFees(uint64[] calldata newTickFees) external override onlyUnlocked {
     if (msg.sender != plugin) _checkIfAdministrator();
     if (newTickFees.length == 0) revert invalidTickFees();
 
@@ -175,7 +173,5 @@ contract AlgebraPoolExtension is AlgebraPoolBase, ReentrancyGuard {
       (data.feeBelow, data.feeAbove, data.hasCustomFee) = (feeBelow, feeAbove, hasCustomFee);
       emit TickFees(tick, feeBelow, feeAbove, hasCustomFee);
     }
-
-    _setFee(currentFee);
   }
 }

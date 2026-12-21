@@ -5,7 +5,7 @@ pragma solidity >=0.5.0;
 /// @dev Credit to Uniswap Labs under GPL-2.0-or-later license:
 /// https://github.com/Uniswap/v3-periphery
 library PoolAddress {
-    bytes32 internal constant POOL_INIT_CODE_HASH = 0xf0308220dddb9d28c3c43f04023463fa6f1502d0644069f34869e79d285f435c;
+    bytes32 internal constant POOL_INIT_CODE_HASH = 0x2f2f4853f0dbe8717d57bdde0b667d7984be5eb70db87e41c01ccad2d0b4a82b;
 
     /// @notice The identifying key of the pool
     struct PoolKey {

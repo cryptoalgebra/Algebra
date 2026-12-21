@@ -3596,7 +3596,20 @@ describe('AlgebraPool', () => {
         expect(lastFee).to.eq(20000);
       });
 
-      it('only owner can set fee', async () => {
+      it('allows the connected plugin to set the static fee until it is replaced', async () => {
+        await pool.initialize(encodePriceSqrt(1, 1));
+        await pool.setPlugin(other.address);
+        await expect(pool.connect(other).setFee(20000)).to.emit(pool, 'Fee').withArgs(20000);
+        expect((await pool.globalState()).lastFee).to.eq(20000);
+        await pool.setPluginConfig(129);
+        await expect(pool.connect(other).setFee(100)).to.be.revertedWithCustomError(pool, 'dynamicFeeActive');
+        await pool.setPlugin(poolPlugin);
+        await expect(pool.connect(other).setFee(100)).to.be.revertedWithCustomError(pool, 'notAllowed');
+        await factory.grantRole(await factory.POOLS_ADMINISTRATOR_ROLE(), other.address);
+        await expect(pool.connect(other).setFee(100)).to.emit(pool, 'Fee').withArgs(100);
+      });
+
+      it('rejects unauthorized fee changes', async () => {
         await pool.initialize(encodePriceSqrt(1, 1));
         await mint(wallet.address, minTick, maxTick, expandTo18Decimals(1));
         await pool.setPluginConfig(129);
@@ -3610,7 +3623,7 @@ describe('AlgebraPool', () => {
         await expect(pool.setFee(20000)).to.be.revertedWithCustomError(pool, 'dynamicFeeActive');
       });
 
-      it('the plugin cannot set the fee if dynamic fee disabled', async () => {
+      it('the plugin cannot override the swap fee if dynamic fee is disabled', async () => {
         await pool.initialize(encodePriceSqrt(1, 1));
         await mint(wallet.address, minTick, maxTick, expandTo18Decimals(1));
         await pool.setPluginConfig(1);

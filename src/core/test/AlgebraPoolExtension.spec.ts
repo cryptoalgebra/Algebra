@@ -46,35 +46,33 @@ describe('AlgebraPoolExtension', () => {
     const pack = (tick: number, below: number, above: number) =>
       (1n << 56n) | (BigInt(above) << 40n) | (BigInt(below) << 24n) | tickIndex(tick);
 
-    it('sets fees on both sides of initialized ticks and updates the current fee', async () => {
+    it('sets fees on both sides of initialized ticks without changing the current fee', async () => {
+      const { lastFee } = await pool.globalState();
       const before = await pool.ticks(bottom);
-      await expect(pool.setTickFees([pack(bottom, 65535, 100), pack(top, 100, 3000)], 100))
+      await expect(pool.setTickFees([pack(bottom, 65535, 100), pack(top, 100, 3000)]))
         .to.emit(pool, 'TickFees')
         .withArgs(bottom, 65535, 100, true)
         .and.to.emit(pool, 'TickFees')
         .withArgs(top, 100, 3000, true)
-        .and.to.emit(pool, 'Fee')
-        .withArgs(100);
+        .and.not.to.emit(pool, 'Fee');
       expect(await pool.tickFees(bottom)).to.deep.eq([65535n, 100n, true]);
       expect(await pool.tickFees(top)).to.deep.eq([100n, 3000n, true]);
       expect(await pool.ticks(bottom)).to.deep.eq(before);
-      expect((await pool.globalState()).lastFee).to.eq(100);
+      expect((await pool.globalState()).lastFee).to.eq(lastFee);
     });
 
     it('distinguishes zero fees from clearing a tick and applies repeated entries in order', async () => {
-      await pool.setTickFees([pack(bottom, 1, 2), pack(bottom, 0, 0)], 0);
+      await pool.setTickFees([pack(bottom, 1, 2), pack(bottom, 0, 0)]);
       expect(await pool.tickFees(bottom)).to.deep.eq([0n, 0n, true]);
-      expect((await pool.globalState()).lastFee).to.eq(0);
-      await expect(pool.setTickFees([tickIndex(bottom)], 65535))
+      await expect(pool.setTickFees([tickIndex(bottom)]))
         .to.emit(pool, 'TickFees')
         .withArgs(bottom, 0, 0, false);
       expect(await pool.tickFees(bottom)).to.deep.eq([0n, 0n, false]);
-      expect((await pool.globalState()).lastFee).to.eq(65535);
     });
 
     it('reverts the whole batch for an uninitialized tick', async () => {
       const { lastFee } = await pool.globalState();
-      await expect(pool.setTickFees([pack(bottom, 1, 2), pack(0, 3, 4)], 5)).to.be.revertedWithCustomError(
+      await expect(pool.setTickFees([pack(bottom, 1, 2), pack(0, 3, 4)])).to.be.revertedWithCustomError(
         pool,
         'tickIsNotInitialized',
       );
@@ -84,34 +82,35 @@ describe('AlgebraPoolExtension', () => {
 
     it('rejects empty batches, reserved bits and nonzero fees on reset', async () => {
       for (const batch of [[], [pack(top, 1, 2) | (1n << 57n)], [tickIndex(top) | (1n << 24n)]]) {
-        await expect(pool.setTickFees(batch, 1)).to.be.revertedWithCustomError(pool, 'invalidTickFees');
+        await expect(pool.setTickFees(batch)).to.be.revertedWithCustomError(pool, 'invalidTickFees');
       }
     });
 
     it('allows the connected plugin and pool administrators only', async () => {
       const [, other] = await ethers.getSigners();
       const batch = [pack(top, 10, 20)];
-      await expect(pool.connect(other).setTickFees(batch, 10)).to.be.revertedWithCustomError(pool, 'notAllowed');
+      await expect(pool.connect(other).setTickFees(batch)).to.be.revertedWithCustomError(pool, 'notAllowed');
       await pool.setPlugin(other.address);
-      await pool.connect(other).setTickFees(batch, 10);
+      await pool.connect(other).setTickFees(batch);
       await pool.setPlugin(wallet.address);
-      await expect(pool.connect(other).setTickFees(batch, 20)).to.be.revertedWithCustomError(pool, 'notAllowed');
+      await expect(pool.connect(other).setTickFees(batch)).to.be.revertedWithCustomError(pool, 'notAllowed');
       await factory.grantRole(await factory.POOLS_ADMINISTRATOR_ROLE(), other.address);
-      await pool.connect(other).setTickFees(batch, 20);
-      expect((await pool.globalState()).lastFee).to.eq(20);
+      await pool.connect(other).setTickFees(batch);
+      expect(await pool.tickFees(top)).to.deep.eq([10n, 20n, true]);
     });
 
     it('sets tick fees while dynamic fee is enabled', async () => {
       await pool.setPlugin(wallet.address);
+      const { lastFee } = await pool.globalState();
       await pool.setPluginConfig(129);
-      await pool.setTickFees([pack(top, 1, 2)], 1);
+      await pool.setTickFees([pack(top, 1, 2)]);
       expect(await pool.tickFees(top)).to.deep.eq([1n, 2n, true]);
-      expect((await pool.globalState()).lastFee).to.eq(1);
+      expect((await pool.globalState()).lastFee).to.eq(lastFee);
     });
 
     it('clears fees on the last burn and leaves a reminted tick unconfigured', async () => {
       await mint(wallet.address, -60, 60, 1000n);
-      await pool.setTickFees([pack(-60, 10, 20)], 20);
+      await pool.setTickFees([pack(-60, 10, 20)]);
       await pool.burn(-60, 60, 500, '0x');
       expect(await pool.tickFees(-60)).to.deep.eq([10n, 20n, true]);
       await pool.burn(-60, 60, 500, '0x');
