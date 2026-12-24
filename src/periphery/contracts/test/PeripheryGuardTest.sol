@@ -56,6 +56,7 @@ contract GuardObserver {
 
     event GuardState(bytes4 indexed hook, bool entered);
     event PositionGuardState(int128 delta, bool entered);
+    event BurnData(bytes4 hook, int128 delta, bytes data);
 
     constructor(GuardTestBase _target) {
         target = _target;
@@ -70,7 +71,8 @@ contract GuardObserver {
         return this.beforeInitialize.selector;
     }
 
-    function beforeModifyPosition(address, address, int24, int24, int128, bytes calldata) external returns (bytes4) {
+    function beforeModifyPosition(address, address, int24, int24, int128 delta, bytes calldata data) external returns (bytes4) {
+        if (delta <= 0) emit BurnData(msg.sig, delta, data);
         _observe();
         return this.beforeModifyPosition.selector;
     }
@@ -83,8 +85,9 @@ contract GuardObserver {
         int128 delta,
         uint256,
         uint256,
-        bytes calldata
+        bytes calldata data
     ) external returns (bytes4) {
+        if (delta <= 0) emit BurnData(msg.sig, delta, data);
         emit PositionGuardState(delta, target.guardEntered());
         return this.afterModifyPosition.selector;
     }

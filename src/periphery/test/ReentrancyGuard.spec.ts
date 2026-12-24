@@ -77,6 +77,21 @@ describe('NFPM position guard', () => {
     return { ...setup, secondOwner, initial, withdrawal, claim };
   }
 
+  it('passes empty hook data for withdrawals and fee updates', async () => {
+    const { manager, plugin, pool, withdrawal, claim } = await loadFixture(sharedRange);
+    await pool.setPluginConfig((1 << 2) | (1 << 3));
+    for (const [action, delta] of [
+      [() => manager.decreaseLiquidity(withdrawal), -withdrawal.liquidity],
+      [() => manager.collect(claim), 0n],
+    ] as const) {
+      await expect(action())
+        .to.emit(plugin, 'BurnData')
+        .withArgs(plugin.beforeModifyPosition.fragment.selector, delta, '0x')
+        .and.to.emit(plugin, 'BurnData')
+        .withArgs(plugin.afterModifyPosition.fragment.selector, delta, '0x');
+    }
+  });
+
   it('uses the correct fee checkpoint for each owner across a guarded liquidity change', async () => {
     const { manager, plugin, pool, asset0, secondOwner, initial, withdrawal, claim } = await loadFixture(sharedRange);
     // Distribute exactly one unit per active liquidity unit in each period, without moving the price.
