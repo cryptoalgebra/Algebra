@@ -1410,6 +1410,29 @@ describe('NonfungiblePositionManager', () => {
       });
     });
 
+    it('splits fees by the liquidity active before and after a partial withdrawal in the same range', async () => {
+      const pool = await factory.poolByPair(tokens[0], tokens[1]);
+      const path = encodePath([await tokens[0].getAddress(), ZERO_ADDRESS, await tokens[1].getAddress()]);
+      const swap = (amountIn: number) => router.exactInput({ recipient: wallet.address, deadline: 1, path, amountIn, amountOutMinimum: 0 });
+      await tokens[0].approve(router, 1_200_000);
+
+      // At 500 ppm, 400 token0 units accrue to the two NFTs in a 1:3 ratio.
+      await swap(800_000);
+      const withdrawal = { tokenId: 2, liquidity: 200, amount0Min: 0, amount1Min: 0, deadline: 1 };
+      const principal = await nft.decreaseLiquidity.staticCall(withdrawal);
+      await nft.decreaseLiquidity(withdrawal);
+      const reduced = await nft.positions(2);
+      expect(reduced.liquidity).to.equal(100n);
+      expect(reduced.tokensOwed0).to.equal(principal.amount0 + 300n);
+      expect(reduced.tokensOwed1).to.equal(principal.amount1);
+
+      // The next 200 units are split equally. NFT 1 has not collected between swaps.
+      await swap(400_000);
+      const collect = (tokenId: number) => nft.collect({ tokenId, recipient: wallet.address, amount0Max: MaxUint128, amount1Max: MaxUint128 });
+      await expect(collect(1)).to.emit(tokens[0], 'Transfer').withArgs(pool, wallet.address, 200n);
+      await expect(collect(2)).to.emit(tokens[0], 'Transfer').withArgs(pool, wallet.address, principal.amount0 + 400n);
+    });
+
     describe('10k of token0 fees collect', () => {
       beforeEach('swap for ~10k of fees', async () => {
         const swapAmount = 3_333_333;
