@@ -56,9 +56,10 @@ function migrate(struct IV3Migrator.MigrateParams params) external
 
 Migrates liquidity to Algebra by burning v2 liquidity and minting a new position for Algebra
 
-*Developer note: Slippage protection is enforced via &#x60;amount{0,1}Min&#x60;, which should be a discount of the expected values of
-the maximum amount of Algebra liquidity that the v2 liquidity can get. For the special case of migrating to an
-out-of-range position, &#x60;amount{0,1}Min&#x60; may be set to 0, enforcing that the position remains out of range*
+*Developer note: &#x60;amount0Min&#x60; and &#x60;amount1Min&#x60; set lower bounds on the token amounts used to mint the new position.
+Set each minimum based on the expected amount after applying &#x60;percentageToMigrate&#x60; and your slippage tolerance.
+A zero minimum allows any amount of that token, including zero. If the pool price moves into the selected
+range before execution, the migration may use both tokens.*
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
