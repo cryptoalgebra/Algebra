@@ -80,11 +80,11 @@ describe('unit/PhantomLiquidity', () => {
 
   const fullRangeTicks: [number, number] = [getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]), getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM])];
 
-  // Mirrors the on-chain blend in AlgebraEternalFarming.enterFarming, so tests can assert an exact
-  // expected enteredTimestamp instead of an arbitrary closeTo(..., fudgeFactor).
+  // Compute the ceiling of the weighted timestamp directly, independently of the on-chain age calculation.
   const blendedTimestamp = (prevTs: bigint, prevLiquidity: bigint, now: bigint, newLiquidity: bigint): bigint => {
     if (newLiquidity <= prevLiquidity) return prevTs;
-    return (prevTs * prevLiquidity + now * (newLiquidity - prevLiquidity)) / newLiquidity;
+    const weighted = prevTs * prevLiquidity + now * (newLiquidity - prevLiquidity);
+    return (weighted + newLiquidity - 1n) / newLiquidity;
   };
 
   const eventArgs = async (tx: Promise<ContractTransactionResponse>, name: string) => {
@@ -148,6 +148,35 @@ describe('unit/PhantomLiquidity', () => {
       expect(await context.eternalFarming.rewards(lpUser0.address, context.bonusRewardToken)).to.eq(0);
       expect(await context.eternalFarming.rewards(ZERO_ADDRESS, context.rewardToken)).to.eq(reward);
       expect(await context.eternalFarming.rewards(ZERO_ADDRESS, context.bonusRewardToken)).to.eq(bonusReward);
+    });
+
+    it('rounds each fractional top-up forward and pays at the updated buffer boundary', async () => {
+      const { tokenId } = await helpers.mintDepositFarmFlow({
+        lp: lpUser0,
+        tokensToFarm: [context.token0, context.token1],
+        ticks: fullRangeTicks,
+        amountsToFarm: [BNe18(10), BNe18(10)],
+        createIncentiveResult,
+      });
+      const { enteredTimestamp } = await context.eternalFarming.farms(tokenId, incentiveId);
+      await erc20Helper.ensureBalancesAndApprovals(lpUser0, [context.token0, context.token1], 2_000n, await context.nft.getAddress());
+      for (let i = 1; i <= 2; i++) {
+        await Time.set(Number(enteredTimestamp) + 100 * i);
+        await context.nft.connect(lpUser0).increaseLiquidity({
+          tokenId,
+          amount0Desired: 1_000n,
+          amount1Desired: 1_000n,
+          amount0Min: 0,
+          amount1Min: 0,
+          deadline: Number(enteredTimestamp) + BUFFER,
+        });
+        expect((await context.eternalFarming.farms(tokenId, incentiveId)).enteredTimestamp).to.eq(enteredTimestamp + BigInt(i));
+      }
+
+      await Time.set(Number(enteredTimestamp) + BUFFER + 2);
+      await expect(context.farmingCenter.connect(lpUser0).collectRewards(farmIncentiveKey, tokenId))
+        .to.emit(context.eternalFarming, 'RewardsCollected')
+        .and.to.not.emit(context.eternalFarming, 'RewardsForfeited');
     });
 
     it('a small top-up on an already-vested position stays safe', async () => {
@@ -413,7 +442,7 @@ describe('unit/PhantomLiquidity', () => {
       expect(farm.enteredTimestamp).to.eq(expectedTs);
     });
 
-    it('repeated doubling converges the vesting timestamp toward "now" regardless of chunking', async () => {
+    it('rounds the weighted timestamp up only when a doubling leaves a remainder', async () => {
       const STEP = 200;
       const DOUBLINGS = 10;
 
