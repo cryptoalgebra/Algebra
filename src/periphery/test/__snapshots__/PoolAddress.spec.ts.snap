@@ -2,4 +2,4 @@
 
 exports[`PoolAddress #computeAddress gas cost [ @skip-on-coverage ] 1`] = `672`;
 
-exports[`PoolAddress #computeAddress matches example from core repo 1`] = `"0xe5E3d4D4B0F31a8ff15b2a6E8fa38B374761f95B"`;
+exports[`PoolAddress #computeAddress matches example from core repo 1`] = `"0x47162e65a182594718F0087FD8b5CD7d3Be4A676"`;

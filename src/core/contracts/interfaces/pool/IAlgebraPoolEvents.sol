@@ -61,7 +61,7 @@ interface IAlgebraPoolEvents {
 
   /// @notice Emitted by the pool after any swaps
   /// @param sender The address that initiated the swap
-  /// @param fee The fee applied to the swap: the one returned by the plugin if the dynamic fee is enabled, otherwise the pool fee
+  /// @param fee The initial swap fee. Crossing a configured tick sets the fee for subsequent steps
   /// @param pluginAmountIn The part of the input sent to the plugin (amountInDecrease or amountInIncrease), included in the `Swap` amounts
   /// @param pluginAmountOut The part of the output sent to the plugin (amountOutDecrease), excluded from the `Swap` amounts
   event SwapFee(address indexed sender, uint24 fee, uint256 pluginAmountIn, uint256 pluginAmountOut);
@@ -105,6 +105,13 @@ interface IAlgebraPoolEvents {
   /// @notice Emitted when the fee changes inside the pool
   /// @param fee The current fee in hundredths of a bip, i.e. 1e-6
   event Fee(uint16 fee);
+
+  /// @notice Emitted for each tick configured by setTickFees
+  /// @param tick The updated tick
+  /// @param feeBelow The fee in hundredths of a bip after crossing from right to left
+  /// @param feeAbove The fee in hundredths of a bip after crossing from left to right
+  /// @param hasCustomFee Whether crossing the tick sets the fee
+  event TickFees(int24 indexed tick, uint16 feeBelow, uint16 feeAbove, bool hasCustomFee);
 
   /// @notice Emitted when the community vault address changes
   /// @param newCommunityVault New community vault

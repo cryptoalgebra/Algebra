@@ -72,6 +72,13 @@ interface IAlgebraPoolState {
       uint256 outerFeeGrowth1Token
     );
 
+  /// @notice Returns the swap fees configured for a specific tick
+  /// @param tick The tick to look up
+  /// @return feeBelow The fee in hundredths of a bip after crossing the tick from right to left
+  /// @return feeAbove The fee in hundredths of a bip after crossing the tick from left to right
+  /// @return hasCustomFee Whether crossing the tick sets the fee, which can be zero
+  function tickFees(int24 tick) external view returns (uint16 feeBelow, uint16 feeAbove, bool hasCustomFee);
+
   /// @notice The amounts of token0 and token1 accumulated for the vault
   /// @dev The vault claims them with `claimCommunityFee`
   /// @return communityFeePending0 The amount of token0 accumulated for the vault
@@ -102,9 +109,10 @@ interface IAlgebraPoolState {
   /// @return The fee growth accumulator for token1
   function totalFeeGrowth1Token() external view returns (uint256);
 
-  /// @notice The fee for a swap with the given parameters: the one from the dynamic fee plugin if enabled, otherwise the pool fee
+  /// @notice The initial fee for a swap with the given parameters: the one from the dynamic fee plugin if enabled, otherwise the pool fee
   /// @dev The parameters are the ones the `beforeSwap` hook gets. The dynamic fee may differ from the fee of the actual swap
-  /// if the plugin changes its state in the `beforeSwap` hook, see the `SwapFee` event for the fee applied to each swap.
+  /// if the plugin changes its state in the `beforeSwap` hook, see the `SwapFee` event for the initial fee of each swap.
+  /// Crossing a configured tick changes the fee for subsequent steps.
   /// Swaps by the plugin itself (`sender` is the plugin) pay the pool fee, as the hook is not called for them.
   /// Reverts if the dynamic fee is enabled but the plugin does not implement `IAlgebraDynamicFeePlugin` or returns the fee of 100% or more
   /// @dev **important security note: caller should check reentrancy lock to prevent read-only reentrancy**

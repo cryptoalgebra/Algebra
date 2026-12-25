@@ -54,6 +54,9 @@ interface IAlgebraPoolErrors {
   /// @notice Emitted if new fee mode is not a known value or is equal to the current one
   error invalidNewFeeMode();
 
+  /// @notice Emitted if the tick fee batch is empty or a fee entry is incorrectly encoded
+  error invalidTickFees();
+
   /// @notice Emitted if an attempt is made to manually change the fee value, but dynamic fee is enabled
   error dynamicFeeActive();
   /// @notice Emitted if plugin returns non-zero overrideFee, but dynamic fee is disabled

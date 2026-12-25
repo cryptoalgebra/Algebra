@@ -17,6 +17,9 @@ library TickManagement {
     int128 liquidityDelta; // amount of net liquidity added (subtracted) when tick is crossed left-right (right-left),
     int24 prevTick;
     int24 nextTick;
+    uint16 feeBelow; // absolute fee after crossing toward lower prices
+    uint16 feeAbove; // absolute fee after crossing toward higher prices
+    bool hasCustomFee; // both rates may explicitly be zero
     // fee growth per unit of liquidity on the _other_ side of this tick (relative to the current tick)
     // only has relative meaning, not absolute — the value depends on when the tick is initialized
     uint256 outerFeeGrowth0Token;
@@ -109,20 +112,12 @@ library TickManagement {
   /// @param tick The destination tick of the transition
   /// @param feeGrowth0 The all-time global fee growth, per unit of liquidity, in token0
   /// @param feeGrowth1 The all-time global fee growth, per unit of liquidity, in token1
-  /// @return liquidityDelta The amount of liquidity added (subtracted) when tick is crossed from left to right (right to left)
-  /// @return prevTick The previous active tick before _tick_
-  /// @return nextTick The next active tick after _tick_
-  function cross(
-    mapping(int24 => Tick) storage self,
-    int24 tick,
-    uint256 feeGrowth0,
-    uint256 feeGrowth1
-  ) internal returns (int128 liquidityDelta, int24 prevTick, int24 nextTick) {
-    Tick storage data = self[tick];
+  /// @return data The crossed tick, including liquidity, links and custom fees
+  function cross(mapping(int24 => Tick) storage self, int24 tick, uint256 feeGrowth0, uint256 feeGrowth1) internal returns (Tick storage data) {
+    data = self[tick];
     unchecked {
       (data.outerFeeGrowth1Token, data.outerFeeGrowth0Token) = (feeGrowth1 - data.outerFeeGrowth1Token, feeGrowth0 - data.outerFeeGrowth0Token);
     }
-    return (data.liquidityDelta, data.prevTick, data.nextTick);
   }
 
   /// @notice Used for initial setup of ticks list

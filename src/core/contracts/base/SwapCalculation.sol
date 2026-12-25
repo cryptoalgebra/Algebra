@@ -26,10 +26,11 @@ abstract contract SwapCalculation is AlgebraPoolBase {
     uint256 totalFeeGrowthFeeToken; // The initial totalFeeGrowth for the fee token + the fee growth during a swap
     uint256 totalFeeGrowthOther; // The initial totalFeeGrowth for the other token, should not change during swap
     bool exactInput; // Whether the exact input or output is specified
-    uint24 fee; // The current fee value in hundredths of a bip, i.e. 1e-6
+    uint24 fee; // The current step fee in hundredths of a bip, i.e. 1e-6
     int24 prevInitializedTick; // The previous initialized tick in linked list
     int24 nextInitializedTick; // The next initialized tick in linked list
     bool feeTokenIsZero; // Whether the fee is collected in token0
+    bool crossedFeeTick; // Whether the current fee was set by a tick
     bool feeOnInput; // Whether the fee token is the input token of this swap
   }
 
@@ -133,18 +134,27 @@ abstract contract SwapCalculation is AlgebraPoolBase {
             cache.totalFeeGrowthOther = cache.feeTokenIsZero ? totalFeeGrowth1Token : totalFeeGrowth0Token;
           }
 
-          (uint256 feeGrowth0, uint256 feeGrowth1) = cache.feeTokenIsZero
-            ? (cache.totalFeeGrowthFeeToken, cache.totalFeeGrowthOther)
-            : (cache.totalFeeGrowthOther, cache.totalFeeGrowthFeeToken);
-
           int128 liquidityDelta;
-          if (zeroToOne) {
-            (liquidityDelta, cache.prevInitializedTick, ) = ticks.cross(step.nextTick, feeGrowth0, feeGrowth1);
-            liquidityDelta = -liquidityDelta;
-            (currentTick, cache.nextInitializedTick) = (step.nextTick - 1, step.nextTick);
-          } else {
-            (liquidityDelta, , cache.nextInitializedTick) = ticks.cross(step.nextTick, feeGrowth0, feeGrowth1);
-            (currentTick, cache.prevInitializedTick) = (step.nextTick, step.nextTick);
+          {
+            (uint256 feeGrowth0, uint256 feeGrowth1) = cache.feeTokenIsZero
+              ? (cache.totalFeeGrowthFeeToken, cache.totalFeeGrowthOther)
+              : (cache.totalFeeGrowthOther, cache.totalFeeGrowthFeeToken);
+
+            TickManagement.Tick storage crossedTick = _ticks.cross(step.nextTick, feeGrowth0, feeGrowth1);
+            liquidityDelta = crossedTick.liquidityDelta;
+            if (zeroToOne) {
+              cache.prevInitializedTick = crossedTick.prevTick;
+              liquidityDelta = -liquidityDelta;
+              (currentTick, cache.nextInitializedTick) = (step.nextTick - 1, step.nextTick);
+            } else {
+              cache.nextInitializedTick = crossedTick.nextTick;
+              (currentTick, cache.prevInitializedTick) = (step.nextTick, step.nextTick);
+            }
+            // The completed step was charged at the previous rate
+            if (crossedTick.hasCustomFee) {
+              cache.crossedFeeTick = true;
+              cache.fee = zeroToOne ? crossedTick.feeBelow : crossedTick.feeAbove;
+            }
           }
           // the step input without the fee, as the fee may be in the output token
           if (
@@ -171,6 +181,8 @@ abstract contract SwapCalculation is AlgebraPoolBase {
     (globalState.price, globalState.tick) = (currentPrice, currentTick);
 
     if (cache.crossedAnyTick) {
+      // Only tick fees fit uint16 by construction. A plugin override is local to the swap.
+      if (cache.crossedFeeTick && cache.fee != globalState.lastFee) _setFee(uint16(cache.fee));
       (liquidity, prevTickGlobal, nextTickGlobal) = (currentLiquidity, cache.prevInitializedTick, cache.nextInitializedTick);
     }
     if (cache.feeTokenIsZero) {
