@@ -71,7 +71,14 @@ contract GuardObserver {
         return this.beforeInitialize.selector;
     }
 
-    function beforeModifyPosition(address, address, int24, int24, int128 delta, bytes calldata data) external returns (bytes4) {
+    function beforeModifyPosition(
+        address,
+        address,
+        int24,
+        int24,
+        int128 delta,
+        bytes calldata data
+    ) external returns (bytes4) {
         if (delta <= 0) emit BurnData(msg.sig, delta, data);
         _observe();
         return this.beforeModifyPosition.selector;

@@ -34,7 +34,11 @@ abstract contract PeripheryPayments is IPeripheryPayments, PeripheryImmutableSta
     }
 
     /// @inheritdoc IPeripheryPayments
-    function sweepToken(address token, uint256 amountMinimum, address recipient) external payable override nonReentrant {
+    function sweepToken(
+        address token,
+        uint256 amountMinimum,
+        address recipient
+    ) external payable override nonReentrant {
         uint256 balanceToken = _balanceOfToken(token);
         require(balanceToken >= amountMinimum, 'Insufficient token');
 
