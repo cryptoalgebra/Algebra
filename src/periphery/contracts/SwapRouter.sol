@@ -107,7 +107,7 @@ contract SwapRouter is
     /// @inheritdoc ISwapRouter
     function exactInputSingle(
         ExactInputSingleParams calldata params
-    ) external payable override checkDeadline(params.deadline) returns (uint256 amountOut) {
+    ) external payable override nonReentrant checkDeadline(params.deadline) returns (uint256 amountOut) {
         amountOut = exactInputInternal(
             params.amountIn,
             params.recipient,
@@ -123,7 +123,7 @@ contract SwapRouter is
     /// @inheritdoc ISwapRouter
     function exactInput(
         ExactInputParams memory params
-    ) external payable override checkDeadline(params.deadline) returns (uint256 amountOut) {
+    ) external payable override nonReentrant checkDeadline(params.deadline) returns (uint256 amountOut) {
         address payer = msg.sender; // msg.sender pays for the first hop
 
         while (true) {
@@ -156,7 +156,7 @@ contract SwapRouter is
     /// @inheritdoc ISwapRouter
     function exactInputSingleSupportingFeeOnTransferTokens(
         ExactInputSingleParams calldata params
-    ) external payable override checkDeadline(params.deadline) returns (uint256 amountOut) {
+    ) external payable override nonReentrant checkDeadline(params.deadline) returns (uint256 amountOut) {
         SwapCallbackData memory data = SwapCallbackData({
             path: abi.encodePacked(params.tokenIn, params.deployer, params.tokenOut),
             payer: msg.sender
@@ -217,7 +217,7 @@ contract SwapRouter is
     /// @inheritdoc ISwapRouter
     function exactOutputSingle(
         ExactOutputSingleParams calldata params
-    ) external payable override checkDeadline(params.deadline) returns (uint256 amountIn) {
+    ) external payable override nonReentrant checkDeadline(params.deadline) returns (uint256 amountIn) {
         // avoid an SLOAD by using the swap return data
         amountIn = exactOutputInternal(
             params.amountOut,
@@ -236,7 +236,7 @@ contract SwapRouter is
     /// @inheritdoc ISwapRouter
     function exactOutput(
         ExactOutputParams calldata params
-    ) external payable override checkDeadline(params.deadline) returns (uint256 amountIn) {
+    ) external payable override nonReentrant checkDeadline(params.deadline) returns (uint256 amountIn) {
         // it's okay that the payer is fixed to msg.sender here, as they're only paying for the "final" exact output
         // swap, which happens first, and subsequent swaps are paid for within nested callback frames
 
