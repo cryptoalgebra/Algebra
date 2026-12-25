@@ -76,7 +76,7 @@ contract EternalVirtualPool is Timestamp, VirtualTickStructure {
   ) external view override returns (uint256 rewardGrowthInside0, uint256 rewardGrowthInside1) {
     unchecked {
       // check if ticks are initialized
-      if (ticks[bottomTick].prevTick == ticks[bottomTick].nextTick || ticks[topTick].prevTick == ticks[topTick].nextTick)
+      if (_ticks[bottomTick].prevTick == _ticks[bottomTick].nextTick || _ticks[topTick].prevTick == _ticks[topTick].nextTick)
         revert IAlgebraPoolErrors.tickIsNotInitialized();
 
       uint32 timeDelta = _blockTimestamp() - prevTimestamp;
@@ -99,7 +99,7 @@ contract EternalVirtualPool is Timestamp, VirtualTickStructure {
         }
       }
 
-      return ticks.getInnerFeeGrowth(bottomTick, topTick, _globalTick, _totalRewardGrowth0, _totalRewardGrowth1);
+      return _ticks.getInnerFeeGrowth(bottomTick, topTick, _globalTick, _totalRewardGrowth0, _totalRewardGrowth1);
     }
   }
 
@@ -156,21 +156,21 @@ contract EternalVirtualPool is Timestamp, VirtualTickStructure {
       while (_globalTick != TickMath.MIN_TICK) {
         if (targetTick >= previousTick) break;
         unchecked {
-          int128 liquidityDelta;
           _globalTick = previousTick - 1; // safe since tick index range is narrower than the data type
           nextTick = previousTick;
-          (liquidityDelta, previousTick, ) = ticks.cross(previousTick, rewardGrowth0, rewardGrowth1);
-          _currentLiquidity = LiquidityMath.addDelta(_currentLiquidity, -liquidityDelta);
+          TickManagement.Tick storage crossed = _ticks.cross(previousTick, rewardGrowth0, rewardGrowth1);
+          previousTick = crossed.prevTick;
+          _currentLiquidity = LiquidityMath.addDelta(_currentLiquidity, -crossed.liquidityDelta);
         }
       }
     } else {
       while (_globalTick != TickMath.MAX_TICK - 1) {
         if (targetTick < nextTick) break;
-        int128 liquidityDelta;
         _globalTick = nextTick;
         previousTick = nextTick;
-        (liquidityDelta, , nextTick) = ticks.cross(nextTick, rewardGrowth0, rewardGrowth1);
-        _currentLiquidity = LiquidityMath.addDelta(_currentLiquidity, liquidityDelta);
+        TickManagement.Tick storage crossed = _ticks.cross(nextTick, rewardGrowth0, rewardGrowth1);
+        nextTick = crossed.nextTick;
+        _currentLiquidity = LiquidityMath.addDelta(_currentLiquidity, crossed.liquidityDelta);
       }
     }
 
@@ -300,6 +300,6 @@ contract EternalVirtualPool is Timestamp, VirtualTickStructure {
   }
 
   function _updateTick(int24 tick, int24 currentTick, int128 liquidityDelta, bool isTopTick) internal returns (bool updated) {
-    return ticks.update(tick, currentTick, liquidityDelta, totalRewardGrowth0, totalRewardGrowth1, isTopTick);
+    return _ticks.update(tick, currentTick, liquidityDelta, totalRewardGrowth0, totalRewardGrowth1, isTopTick);
   }
 }

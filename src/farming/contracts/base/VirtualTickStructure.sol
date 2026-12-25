@@ -13,8 +13,7 @@ abstract contract VirtualTickStructure is IAlgebraEternalVirtualPool {
   using TickManagement for mapping(int24 => TickManagement.Tick);
   using TickTree for mapping(int16 => uint256);
 
-  /// @inheritdoc IAlgebraEternalVirtualPool
-  mapping(int24 tickId => TickManagement.Tick tick) public override ticks;
+  mapping(int24 tickId => TickManagement.Tick tick) internal _ticks;
 
   uint32 internal tickTreeRoot; // The root of bitmap search tree
   mapping(int16 wordIndex => uint256 word) internal tickSecondLayer; // The second layer bitmap search tree
@@ -24,7 +23,27 @@ abstract contract VirtualTickStructure is IAlgebraEternalVirtualPool {
   int24 internal globalNextInitializedTick;
 
   constructor() {
-    ticks.initTickState();
+    _ticks.initTickState();
+  }
+
+  /// @inheritdoc IAlgebraEternalVirtualPool
+  function ticks(
+    int24 tickId
+  )
+    external
+    view
+    override
+    returns (
+      uint256 liquidityTotal,
+      int128 liquidityDelta,
+      int24 prevTick,
+      int24 nextTick,
+      uint256 outerFeeGrowth0Token,
+      uint256 outerFeeGrowth1Token
+    )
+  {
+    TickManagement.Tick storage data = _ticks[tickId];
+    return (data.liquidityTotal, data.liquidityDelta, data.prevTick, data.nextTick, data.outerFeeGrowth0Token, data.outerFeeGrowth1Token);
   }
 
   /// @notice Used to add or remove a tick from a doubly linked list and search tree
@@ -46,7 +65,7 @@ abstract contract VirtualTickStructure is IAlgebraEternalVirtualPool {
     bool remove
   ) internal returns (int24, int24, uint32) {
     if (remove) {
-      (int24 prevTick, int24 nextTick) = ticks.removeTick(tick);
+      (int24 prevTick, int24 nextTick) = _ticks.removeTick(tick);
       if (prevInitializedTick == tick) prevInitializedTick = prevTick;
       else if (nextInitializedTick == tick) nextInitializedTick = nextTick;
     } else {
@@ -58,9 +77,9 @@ abstract contract VirtualTickStructure is IAlgebraEternalVirtualPool {
         else prevInitializedTick = tick;
       } else {
         nextTick = tickTable.getNextTick(tickSecondLayer, oldTickTreeRoot, tick);
-        prevTick = ticks[nextTick].prevTick;
+        prevTick = _ticks[nextTick].prevTick;
       }
-      ticks.insertTick(tick, prevTick, nextTick);
+      _ticks.insertTick(tick, prevTick, nextTick);
     }
 
     uint32 newTickTreeRoot = tickTable.toggleTick(tickSecondLayer, oldTickTreeRoot, tick);
