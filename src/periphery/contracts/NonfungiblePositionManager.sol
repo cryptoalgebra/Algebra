@@ -153,6 +153,45 @@ contract NonfungiblePositionManager is
         checkDeadline(params.deadline)
         returns (uint256 tokenId, uint128 liquidity, uint256 amount0, uint256 amount1)
     {
+        return _mintPosition(params, false);
+    }
+
+    /// @inheritdoc INonfungiblePositionManager
+    function mintFromBalances(
+        MintFromBalancesParams calldata params
+    )
+        external
+        override
+        nonReentrant
+        checkDeadline(params.deadline)
+        returns (uint256 tokenId, uint128 liquidity, uint256 amount0, uint256 amount1)
+    {
+        require(params.recipient != address(0) && params.recipient != address(this), 'Invalid recipient');
+        require(params.minLiquidity != 0, 'Zero minimum liquidity');
+
+        (tokenId, liquidity, amount0, amount1) = _mintPosition(
+            MintParams({
+                token0: params.token0,
+                token1: params.token1,
+                poolNonce: params.poolNonce,
+                tickLower: params.tickLower,
+                tickUpper: params.tickUpper,
+                amount0Desired: _balanceOfToken(params.token0),
+                amount1Desired: _balanceOfToken(params.token1),
+                amount0Min: params.amount0Min,
+                amount1Min: params.amount1Min,
+                recipient: params.recipient,
+                deadline: params.deadline
+            }),
+            true
+        );
+        require(liquidity >= params.minLiquidity, 'Insufficient liquidity');
+    }
+
+    function _mintPosition(
+        MintParams memory params,
+        bool fromBalances
+    ) private returns (uint256 tokenId, uint128 liquidity, uint256 amount0, uint256 amount1) {
         IAlgebraPool pool;
         uint128 liquidityDesired;
         (liquidityDesired, liquidity, amount0, amount1, pool) = addLiquidity(
@@ -161,6 +200,8 @@ contract NonfungiblePositionManager is
                 token1: params.token1,
                 poolNonce: params.poolNonce,
                 recipient: address(this),
+                payer: fromBalances ? address(this) : msg.sender,
+                leftoversRecipient: fromBalances ? params.recipient : msg.sender,
                 tickLower: params.tickLower,
                 tickUpper: params.tickUpper,
                 amount0Desired: params.amount0Desired,
@@ -280,7 +321,9 @@ contract NonfungiblePositionManager is
                 amount1Desired: params.amount1Desired,
                 amount0Min: params.amount0Min,
                 amount1Min: params.amount1Min,
-                recipient: address(this)
+                recipient: address(this),
+                payer: msg.sender,
+                leftoversRecipient: msg.sender
             })
         );
 

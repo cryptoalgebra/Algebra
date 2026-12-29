@@ -39,6 +39,8 @@ abstract contract LiquidityManagement is IAlgebraMintCallback, PeripheryImmutabl
         address token1;
         uint160 poolNonce;
         address recipient;
+        address payer;
+        address leftoversRecipient;
         int24 tickLower;
         int24 tickUpper;
         uint256 amount0Desired;
@@ -78,12 +80,12 @@ abstract contract LiquidityManagement is IAlgebraMintCallback, PeripheryImmutabl
         }
 
         (amount0, amount1, actualLiquidity) = pool.mint(
-            msg.sender,
+            params.leftoversRecipient,
             params.recipient,
             params.tickLower,
             params.tickUpper,
             liquidity,
-            abi.encode(MintCallbackData({poolKey: poolKey, payer: msg.sender}))
+            abi.encode(MintCallbackData({poolKey: poolKey, payer: params.payer}))
         );
 
         require(amount0 >= params.amount0Min && amount1 >= params.amount1Min, 'Price slippage check');

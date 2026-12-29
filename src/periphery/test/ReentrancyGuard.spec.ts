@@ -191,6 +191,26 @@ describe('NFPM position guard', () => {
       .withArgs(true);
   });
 
+  it('guards a prefunded mint through both position hooks and releases the lock for the next call', async () => {
+    const { manager, plugin, pool, asset0, asset1, mint } = await loadFixture(fixture);
+    await pool.setPluginConfig((1 << 2) | (1 << 3));
+    await asset0.transfer(manager, 150);
+    await asset1.transfer(manager, 100);
+    const params = { ...mint, minLiquidity: 1 };
+    const { liquidity } = await manager.mintFromBalances.staticCall(params);
+    const batch = [
+      manager.interface.encodeFunctionData('mintFromBalances', [params]),
+      manager.interface.encodeFunctionData('sweepToken', [mint.token0, 0, mint.recipient]),
+    ];
+    await expect(manager.multicall(batch))
+      .to.emit(plugin, 'GuardState')
+      .withArgs(plugin.beforeModifyPosition.fragment.selector, true)
+      .and.to.emit(plugin, 'PositionGuardState')
+      .withArgs(liquidity, true);
+    expect(await asset0.balanceOf(manager)).to.eq(0);
+    expect(await asset1.balanceOf(manager)).to.eq(0);
+  });
+
   it('keeps the guard active through afterModifyPosition on both liquidity changes', async () => {
     const { manager, plugin, pool, calls } = await loadFixture(fixture);
     await manager.multicall([calls.mint]);

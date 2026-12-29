@@ -122,6 +122,33 @@ interface INonfungiblePositionManager is
         MintParams calldata params
     ) external payable returns (uint256 tokenId, uint128 liquidity, uint256 amount0, uint256 amount1);
 
+    struct MintFromBalancesParams {
+        address token0;
+        address token1;
+        uint160 poolNonce;
+        int24 tickLower;
+        int24 tickUpper;
+        uint256 amount0Min;
+        uint256 amount1Min;
+        uint128 minLiquidity;
+        address recipient;
+        uint256 deadline;
+    }
+
+    /// @notice Mints an NFT for recipient using the manager's full token balances as desired amounts.
+    /// @dev Balances are public. Fund immediately before minting and sweep both remaining balances
+    /// with sweepToken or unwrapWNativeToken in the same atomic transaction.
+    /// Liquidity sizing uses wrapped token balances. Payment uses native currency first if the manager
+    /// holds enough to cover the full wrapped token amount owed. Caller allowances are never used.
+    /// @param params Ordered pool key, range, minimum amounts deposited, nonzero minimum liquidity, recipient and deadline
+    /// @return tokenId The ID of the new NFT
+    /// @return liquidity The actual liquidity added to the pool
+    /// @return amount0 The amount of token0 deposited
+    /// @return amount1 The amount of token1 deposited
+    function mintFromBalances(
+        MintFromBalancesParams calldata params
+    ) external returns (uint256 tokenId, uint128 liquidity, uint256 amount0, uint256 amount1);
+
     struct IncreaseLiquidityParams {
         uint256 tokenId;
         uint256 amount0Desired;
