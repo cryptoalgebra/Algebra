@@ -152,6 +152,7 @@ export const mintPosition = async (
   mintParams: {
     token0: string | TestERC20;
     token1: string | TestERC20;
+    poolNonce?: bigint;
     fee: FeeAmount;
     tickLower: number;
     tickUpper: number;
@@ -173,7 +174,7 @@ export const mintPosition = async (
       {
         token0: mintParams.token0,
         token1: mintParams.token1,
-        deployer: ZERO_ADDRESS,
+        poolNonce: mintParams.poolNonce ?? 0n,
         tickLower: mintParams.tickLower,
         tickUpper: mintParams.tickUpper,
         recipient: mintParams.recipient,
@@ -264,9 +265,9 @@ export const algebraFixture: () => Promise<AlgebraFixtureType> = async () => {
 
   const fee = FeeAmount.MEDIUM;
 
-  await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], ZERO_ADDRESS, encodePriceSqrt(1, 1),'0x');
+  await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], 0, encodePriceSqrt(1, 1),'0x');
 
-  await nft.createAndInitializePoolIfNecessary(tokens[1], tokens[2], ZERO_ADDRESS, encodePriceSqrt(1, 1),'0x');
+  await nft.createAndInitializePoolIfNecessary(tokens[1], tokens[2], 0, encodePriceSqrt(1, 1),'0x');
 
   const pool01 = await factory.poolByPair(tokens[0], tokens[1]);
 

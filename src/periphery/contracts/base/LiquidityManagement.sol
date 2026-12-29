@@ -37,7 +37,7 @@ abstract contract LiquidityManagement is IAlgebraMintCallback, PeripheryImmutabl
     struct AddLiquidityParams {
         address token0;
         address token1;
-        address deployer;
+        uint160 poolNonce;
         address recipient;
         int24 tickLower;
         int24 tickUpper;
@@ -55,7 +55,7 @@ abstract contract LiquidityManagement is IAlgebraMintCallback, PeripheryImmutabl
         returns (uint128 liquidity, uint128 actualLiquidity, uint256 amount0, uint256 amount1, IAlgebraPool pool)
     {
         PoolAddress.PoolKey memory poolKey = PoolAddress.PoolKey({
-            deployer: params.deployer,
+            poolNonce: params.poolNonce,
             token0: params.token0,
             token1: params.token1
         });

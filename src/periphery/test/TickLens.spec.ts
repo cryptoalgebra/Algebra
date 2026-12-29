@@ -3,7 +3,7 @@ import { ethers } from 'hardhat';
 import { loadFixture } from '@nomicfoundation/hardhat-network-helpers';
 import { MockTimeNonfungiblePositionManager, TestERC20, TickLensTest } from '../typechain';
 import completeFixture from './shared/completeFixture';
-import { FeeAmount, TICK_SPACINGS, ZERO_ADDRESS } from './shared/constants';
+import { FeeAmount, TICK_SPACINGS } from './shared/constants';
 import { encodePriceSqrt } from './shared/encodePriceSqrt';
 import { expect } from './shared/expect';
 import { getMaxTick, getMinTick } from './shared/ticks';
@@ -53,7 +53,7 @@ describe('TickLens', () => {
     const mintParams = {
       token0: tokens[0].address,
       token1: tokens[1].address,
-      deployer: ZERO_ADDRESS,
+      poolNonce: 0,
       tickLower,
       tickUpper,
       amount0Desired: amountBothDesired,
@@ -77,13 +77,13 @@ describe('TickLens', () => {
 
     if (BigInt(tokenAddressA) > BigInt(tokenAddressB)) [tokenAddressA, tokenAddressB] = [tokenAddressB, tokenAddressA];
 
-    const tx = await _nft.createAndInitializePoolIfNecessary(tokenAddressA, tokenAddressB, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+    const tx = await _nft.createAndInitializePoolIfNecessary(tokenAddressA, tokenAddressB, 0, encodePriceSqrt(1, 1), '0x');
     await tx.wait();
 
     const liquidityParams = {
       token0: tokenAddressA,
       token1: tokenAddressB,
-      deployer: ZERO_ADDRESS,
+      poolNonce: 0,
       tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
       tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
       recipient: wallets[0].address,

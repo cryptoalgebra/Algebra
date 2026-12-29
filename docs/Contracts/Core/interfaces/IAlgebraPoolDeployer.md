@@ -17,7 +17,7 @@ https://github.com/Uniswap/v3-core/tree/main/contracts/interfaces*
 ### getDeployParameters
 
 ```solidity
-function getDeployParameters() external view returns (address plugin, address factory, address token0, address token1, address extension, address deployer)
+function getDeployParameters() external view returns (address plugin, address factory, address token0, address token1, address extension, uint160 poolNonce)
 ```
 **Selector**: `0x04889e26`
 
@@ -34,14 +34,14 @@ Get the parameters to be used in constructing the pool, set transiently during p
 | token0 | address | The first token of the pool by address sort order |
 | token1 | address | The second token of the pool by address sort order |
 | extension | address | The pool extension contract address |
-| deployer | address | The custom deployer address (or zero for standard pools) |
+| poolNonce | uint160 | The zero-based pool nonce within this pair |
 
 ### deploy
 
 ```solidity
-function deploy(address plugin, address token0, address token1, address deployer) external returns (address pool)
+function deploy(address plugin, address token0, address token1, uint160 poolNonce) external returns (address pool)
 ```
-**Selector**: `0xfd82b73a`
+**Selector**: `0xfb1e8ef2`
 
 
 
@@ -52,7 +52,7 @@ function deploy(address plugin, address token0, address token1, address deployer
 | plugin | address | The pool associated plugin (if any) |
 | token0 | address | The first token of the pool by address sort order |
 | token1 | address | The second token of the pool by address sort order |
-| deployer | address | The custom deployer address (or zero for standard pools) |
+| poolNonce | uint160 | The zero-based pool nonce within this pair |
 
 **Returns:**
 

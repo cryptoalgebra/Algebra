@@ -22,20 +22,18 @@ interface IAlgebraFactory {
   /// @param timestamp The timestamp of ownership renouncement
   event RenounceOwnershipFinish(uint256 timestamp);
 
-  /// @notice Emitted when any pool is created, including custom pools
-  /// @dev Also emitted for custom pools, alongside CustomPool, so that indexers watching only
-  /// this event still discover the pool
+  /// @notice Emitted for every newly created pool
   /// @param token0 The first token of the pool by address sort order
   /// @param token1 The second token of the pool by address sort order
   /// @param pool The address of the created pool
   event Pool(address indexed token0, address indexed token1, address pool);
 
-  /// @notice Emitted when a custom pool is created, in addition to Pool event
-  /// @param deployer The corresponding custom deployer contract
-  /// @param token0 The first token of the pool by address sort order
-  /// @param token1 The second token of the pool by address sort order
+  /// @notice Emitted immediately after Pool for every nonce, including zero
+  /// @param token0 The first token in address order
+  /// @param token1 The second token in address order
+  /// @param poolNonce The zero-based nonce assigned within this pair
   /// @param pool The address of the created pool
-  event CustomPool(address indexed deployer, address indexed token0, address indexed token1, address pool);
+  event PoolWithNonce(address indexed token0, address indexed token1, uint160 indexed poolNonce, address pool);
 
   /// @notice Emitted when the default community fee is changed
   /// @param newDefaultCommunityFee The new default community fee value
@@ -68,10 +66,6 @@ interface IAlgebraFactory {
   /// @notice role that can change the settings of pools, except the community fee and the community vault
   /// @return The hash corresponding to this role
   function POOLS_ADMINISTRATOR_ROLE() external view returns (bytes32);
-
-  /// @notice role that can call `createCustomPool` function
-  /// @return The hash corresponding to this role
-  function CUSTOM_POOL_DEPLOYER() external view returns (bytes32);
 
   /// @notice Returns `true` if `account` has been granted `role` or `account` is owner.
   /// @param role The hash corresponding to the role
@@ -130,35 +124,20 @@ interface IAlgebraFactory {
   /// @return fee which will be set at the creation of the pool
   function defaultConfigurationForPool() external view returns (uint16 communityFee, int24 tickSpacing, uint16 fee);
 
-  /// @notice Deterministically computes the pool address given the token0 and token1
-  /// @dev The method does not check if such a pool has been created
-  /// @param token0 first token
-  /// @param token1 second token
-  /// @return pool The contract address of the Algebra pool
+  /// @notice Compatibility lookup for the predicted address at nonce zero with ordered tokens
   function computePoolAddress(address token0, address token1) external view returns (address pool);
 
-  /// @notice Deterministically computes the custom pool address given the customDeployer, token0 and token1
-  /// @dev The method does not check if such a pool has been created
-  /// @param customDeployer the address of custom plugin deployer
-  /// @param token0 first token
-  /// @param token1 second token
-  /// @return customPool The contract address of the Algebra pool
-  function computeCustomPoolAddress(address customDeployer, address token0, address token1) external view returns (address customPool);
+  /// @notice Predicts a pool address for ordered tokens, regardless of whether the pool exists
+  function computePoolAddressByNonce(address token0, address token1, uint160 poolNonce) external view returns (address pool);
 
-  /// @notice Returns the pool address for a given pair of tokens, or address 0 if it does not exist
-  /// @dev tokenA and tokenB may be passed in either token0/token1 or token1/token0 order
-  /// @param tokenA The contract address of either token0 or token1
-  /// @param tokenB The contract address of the other token
-  /// @return pool The pool address
+  /// @notice Number of pools for a pair in either order. Also the nonce of the next pool.
+  function poolCount(address tokenA, address tokenB) external view returns (uint160);
+
+  /// @notice Returns the pool at the specified nonce or zero if missing. Tokens may be in either order.
+  function poolByNonce(address tokenA, address tokenB, uint160 poolNonce) external view returns (address pool);
+
+  /// @notice Compatibility lookup for poolByNonce(tokenA, tokenB, 0). Returns zero if the pair has no pools.
   function poolByPair(address tokenA, address tokenB) external view returns (address pool);
-
-  /// @notice Returns the custom pool address for a customDeployer and a given pair of tokens, or address 0 if it does not exist
-  /// @dev tokenA and tokenB may be passed in either token0/token1 or token1/token0 order
-  /// @param customDeployer The address of custom plugin deployer
-  /// @param tokenA The contract address of either token0 or token1
-  /// @param tokenB The contract address of the other token
-  /// @return customPool The pool address
-  function customPoolByPair(address customDeployer, address tokenA, address tokenB) external view returns (address customPool);
 
   /// @notice returns keccak256 of AlgebraPool init bytecode.
   /// @dev the hash value changes with any change in the pool bytecode
@@ -168,31 +147,14 @@ interface IAlgebraFactory {
   /// @return timestamp The timestamp of the beginning of the renounceOwnership process
   function renounceOwnershipStartTimestamp() external view returns (uint256 timestamp);
 
-  /// @notice Creates a pool for the given two tokens
+  /// @notice Creates a new pool with the next sequential nonce for this token pair, starting at zero
   /// @param tokenA One of the two tokens in the desired pool
   /// @param tokenB The other of the two tokens in the desired pool
   /// @param data Data for plugin creation
   /// @dev tokenA and tokenB may be passed in either order: token0/token1 or token1/token0.
-  /// The call will revert if the pool already exists or the token arguments are invalid.
+  /// Read poolNonce() on the returned pool to get its assigned nonce.
   /// @return pool The address of the newly created pool
   function createPool(address tokenA, address tokenB, bytes calldata data) external returns (address pool);
-
-  /// @notice Creates a custom pool for the given two tokens using `deployer` contract
-  /// @param deployer The address of plugin deployer, also used for custom pool address calculation
-  /// @param creator The initiator of custom pool creation
-  /// @param tokenA One of the two tokens in the desired pool
-  /// @param tokenB The other of the two tokens in the desired pool
-  /// @param data The additional data bytes
-  /// @dev tokenA and tokenB may be passed in either order: token0/token1 or token1/token0.
-  /// The call will revert if the pool already exists or the token arguments are invalid.
-  /// @return customPool The address of the newly created custom pool
-  function createCustomPool(
-    address deployer,
-    address creator,
-    address tokenA,
-    address tokenB,
-    bytes calldata data
-  ) external returns (address customPool);
 
   /// @dev updates default community fee for new pools. Only the Algebra fee manager can call it
   /// @param newDefaultCommunityFee The new community fee, _must_ be <= MAX_COMMUNITY_FEE

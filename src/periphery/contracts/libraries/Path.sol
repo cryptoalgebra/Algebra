@@ -12,10 +12,10 @@ library Path {
     /// @dev The length of the bytes encoded address
     uint256 private constant ADDR_SIZE = 20;
 
-    /// @dev The offset of a custom pool deployer address
-    uint256 private constant DEPLOYER_OFFSET = ADDR_SIZE;
-    /// @dev The offset of a single token address + deployer address
-    uint256 private constant NEXT_OFFSET = ADDR_SIZE + DEPLOYER_OFFSET;
+    /// @dev The width of a packed uint160 pool nonce
+    uint256 private constant NONCE_SIZE = ADDR_SIZE;
+    /// @dev The offset of a single token address + pool nonce
+    uint256 private constant NEXT_OFFSET = ADDR_SIZE + NONCE_SIZE;
     /// @dev The offset of an encoded pool key
     uint256 private constant POP_OFFSET = NEXT_OFFSET + ADDR_SIZE;
     /// @dev The minimum length of an encoding that contains 2 or more pools
@@ -39,13 +39,13 @@ library Path {
     /// @notice Decodes the first pool in path
     /// @param path The bytes encoded swap path
     /// @return tokenA The first token of the given pool
-    /// @return deployer The address of the custom pool deployer
+    /// @return poolNonce The pair-local pool nonce
     /// @return tokenB The second token of the given pool
     function decodeFirstPool(
         bytes memory path
-    ) internal pure returns (address tokenA, address deployer, address tokenB) {
+    ) internal pure returns (address tokenA, uint160 poolNonce, address tokenB) {
         tokenA = path.toAddress(0);
-        deployer = path.toAddress(DEPLOYER_OFFSET);
+        poolNonce = uint160(path.toAddress(ADDR_SIZE));
         tokenB = path.toAddress(NEXT_OFFSET);
     }
 

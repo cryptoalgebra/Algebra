@@ -78,6 +78,27 @@ describe('unit/FarmingCenter', () => {
       await stopImpersonatingAccount(eternalFarmingAddress);
     });
 
+    it('connects and disconnects pool 1 without changing pool 0 for the same pair', async () => {
+      const { factory, token0, token1, pluginFactory, farmingCenter, eternalFarming, pool01, pool12 } = context;
+      await factory.createPool(token0, token1, '0x');
+      const pool = await factory.poolByNonce(token1, token0, 1);
+      const plugin = await pluginFactory.pluginByPool(pool);
+      const account = await eternalFarming.getAddress();
+      await impersonateAccount(account);
+      try {
+        await setBalance(account, 10 ** 18);
+        const signer = await ethers.getSigner(account);
+        await farmingCenter.connect(signer).connectVirtualPoolToPlugin(pool12, plugin);
+        expect(await farmingCenter.virtualPoolAddresses(pool)).to.eq(pool12);
+        expect(await farmingCenter.virtualPoolAddresses(pool01)).to.eq(ZERO_ADDRESS);
+        await farmingCenter.connect(signer).disconnectVirtualPoolFromPlugin(pool12, plugin);
+        expect(await farmingCenter.virtualPoolAddresses(pool)).to.eq(ZERO_ADDRESS);
+      } finally {
+        await setBalance(account, 0);
+        await stopImpersonatingAccount(account);
+      }
+    });
+
     it('can connect virtual pool', async () => {
       const eternalFarmingAddress = await context.eternalFarming.getAddress();
       await impersonateAccount(eternalFarmingAddress);

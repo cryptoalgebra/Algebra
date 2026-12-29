@@ -4,7 +4,6 @@ import { loadFixture } from '@nomicfoundation/hardhat-network-helpers';
 import completeFixture from './shared/completeFixture';
 import { expect } from './shared/expect';
 import { TestERC20, TestCallbackValidation } from '../typechain';
-import { ZERO_ADDRESS } from './shared/constants';
 
 describe('CallbackValidation', () => {
   let nonpairAddr: Wallet;
@@ -47,7 +46,22 @@ describe('CallbackValidation', () => {
     await expect(
       callbackValidation
         .connect(nonpairAddr)
-        .verifyCallback(await factory.poolDeployer(), await tokens[0].getAddress(), await tokens[1].getAddress(), ZERO_ADDRESS)
+        .verifyCallback(await factory.poolDeployer(), await tokens[0].getAddress(), await tokens[1].getAddress(), 0)
     ).to.be.revertedWith('Invalid caller of callback');
+  });
+
+  it('only accepts the selected nonce for a pair', async () => {
+    const [a, b] = await Promise.all(tokens.map(t => t.getAddress()));
+    await factory.createPool(a, b, '0x');
+    await factory.createPool(a, b, '0x');
+    const pool = await factory.poolByNonce(a, b, 1);
+    const deployer = await factory.poolDeployer();
+    const signer = await ethers.getImpersonatedSigner(pool);
+    try {
+      expect(await callbackValidation.connect(signer).verifyCallback(deployer, b, a, 1)).to.eq(pool);
+      await expect(callbackValidation.connect(signer).verifyCallback(deployer, a, b, 0)).to.be.revertedWith('Invalid caller of callback');
+    } finally {
+      await ethers.provider.send('hardhat_stopImpersonatingAccount', [pool]);
+    }
   });
 });

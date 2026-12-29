@@ -1,6 +1,6 @@
 import { Wallet } from 'ethers';
 import { MockTimeNonfungiblePositionManager } from '../../typechain';
-import { FeeAmount, TICK_SPACINGS, ZERO_ADDRESS } from './constants';
+import { FeeAmount, TICK_SPACINGS } from './constants';
 import { encodePriceSqrt } from './encodePriceSqrt';
 import { getMaxTick, getMinTick } from './ticks';
 
@@ -9,17 +9,17 @@ export async function createPool(
   wallet: Wallet,
   tokenAddressA: string,
   tokenAddressB: string,
-  deployer: string
+  poolNonce: bigint
 ) {
   if (tokenAddressA.toLowerCase() > tokenAddressB.toLowerCase())
     [tokenAddressA, tokenAddressB] = [tokenAddressB, tokenAddressA];
 
-  await nft.createAndInitializePoolIfNecessary(tokenAddressA, tokenAddressB, deployer, encodePriceSqrt(1, 1), '0x');
+  await nft.createAndInitializePoolIfNecessary(tokenAddressA, tokenAddressB, poolNonce, encodePriceSqrt(1, 1), '0x');
 
   const liquidityParams = {
     token0: tokenAddressA,
     token1: tokenAddressB,
-    deployer: deployer,
+    poolNonce,
     tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
     tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
     recipient: wallet.address,
@@ -42,12 +42,12 @@ export async function createPoolWithMultiplePositions(
   if (tokenAddressA.toLowerCase() > tokenAddressB.toLowerCase())
     [tokenAddressA, tokenAddressB] = [tokenAddressB, tokenAddressA];
 
-  await nft.createAndInitializePoolIfNecessary(tokenAddressA, tokenAddressB, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+  await nft.createAndInitializePoolIfNecessary(tokenAddressA, tokenAddressB, 0, encodePriceSqrt(1, 1), '0x');
 
   const liquidityParams = {
     token0: tokenAddressA,
     token1: tokenAddressB,
-    deployer: ZERO_ADDRESS,
+    poolNonce: 0,
     tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
     tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
     recipient: wallet.address,
@@ -63,7 +63,7 @@ export async function createPoolWithMultiplePositions(
   const liquidityParams2 = {
     token0: tokenAddressA,
     token1: tokenAddressB,
-    deployer: ZERO_ADDRESS,
+    poolNonce: 0,
     tickLower: -60,
     tickUpper: 60,
     recipient: wallet.address,
@@ -79,7 +79,7 @@ export async function createPoolWithMultiplePositions(
   const liquidityParams3 = {
     token0: tokenAddressA,
     token1: tokenAddressB,
-    deployer: ZERO_ADDRESS,
+    poolNonce: 0,
     tickLower: -120,
     tickUpper: 120,
     recipient: wallet.address,
@@ -102,12 +102,12 @@ export async function createPoolWithZeroTickInitialized(
   if (tokenAddressA.toLowerCase() > tokenAddressB.toLowerCase())
     [tokenAddressA, tokenAddressB] = [tokenAddressB, tokenAddressA];
 
-  await nft.createAndInitializePoolIfNecessary(tokenAddressA, tokenAddressB, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+  await nft.createAndInitializePoolIfNecessary(tokenAddressA, tokenAddressB, 0, encodePriceSqrt(1, 1), '0x');
 
   const liquidityParams = {
     token0: tokenAddressA,
     token1: tokenAddressB,
-    deployer: ZERO_ADDRESS,
+    poolNonce: 0,
     tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
     tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
     recipient: wallet.address,
@@ -123,7 +123,7 @@ export async function createPoolWithZeroTickInitialized(
   const liquidityParams2 = {
     token0: tokenAddressA,
     token1: tokenAddressB,
-    deployer: ZERO_ADDRESS,
+    poolNonce: 0,
     tickLower: 0,
     tickUpper: 60,
     recipient: wallet.address,
@@ -139,7 +139,7 @@ export async function createPoolWithZeroTickInitialized(
   const liquidityParams3 = {
     token0: tokenAddressA,
     token1: tokenAddressB,
-    deployer: ZERO_ADDRESS,
+    poolNonce: 0,
     tickLower: -120,
     tickUpper: 0,
     recipient: wallet.address,

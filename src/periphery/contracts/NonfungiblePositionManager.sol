@@ -108,7 +108,7 @@ contract NonfungiblePositionManager is
             address operator,
             address token0,
             address token1,
-            address deployer,
+            uint160 poolNonce,
             int24 tickLower,
             int24 tickUpper,
             uint128 liquidity,
@@ -131,7 +131,7 @@ contract NonfungiblePositionManager is
             position.operator,
             poolKey.token0,
             poolKey.token1,
-            poolKey.deployer,
+            poolKey.poolNonce,
             tickLower,
             tickUpper,
             liquidity,
@@ -158,7 +158,7 @@ contract NonfungiblePositionManager is
             AddLiquidityParams({
                 token0: params.token0,
                 token1: params.token1,
-                deployer: params.deployer,
+                poolNonce: params.poolNonce,
                 recipient: address(this),
                 tickLower: params.tickLower,
                 tickUpper: params.tickUpper,
@@ -181,7 +181,7 @@ contract NonfungiblePositionManager is
         // idempotent set
         uint80 poolId = _cachePoolKey(
             address(pool),
-            PoolAddress.PoolKey({deployer: params.deployer, token0: params.token0, token1: params.token1})
+            PoolAddress.PoolKey({poolNonce: params.poolNonce, token0: params.token0, token1: params.token1})
         );
 
         _positions[tokenId] = Position({
@@ -271,7 +271,7 @@ contract NonfungiblePositionManager is
             AddLiquidityParams({
                 token0: poolKey.token0,
                 token1: poolKey.token1,
-                deployer: poolKey.deployer,
+                poolNonce: poolKey.poolNonce,
                 tickLower: tickLower,
                 tickUpper: tickUpper,
                 amount0Desired: params.amount0Desired,

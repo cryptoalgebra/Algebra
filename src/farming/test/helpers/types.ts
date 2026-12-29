@@ -54,6 +54,7 @@ export namespace HelperTypes {
     type Args = {
       lp: Wallet;
       tokens: [TestERC20, TestERC20];
+      poolNonce?: bigint;
       amounts?: [bigint, bigint];
       fee?: FeeAmount;
       tickLower?: number;

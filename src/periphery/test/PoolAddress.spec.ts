@@ -3,7 +3,7 @@ import { ethers } from 'hardhat';
 import { loadFixture } from '@nomicfoundation/hardhat-network-helpers';
 
 import { PoolAddressTest } from '../typechain';
-import { POOL_BYTECODE_HASH } from './shared/computePoolAddress';
+import { computePoolAddressByNonce, POOL_BYTECODE_HASH } from './shared/computePoolAddress';
 import { expect } from './shared/expect';
 import snapshotGasCost from './shared/snapshotGasCost';
 
@@ -28,8 +28,19 @@ describe('PoolAddress', () => {
   describe('#computeAddress', () => {
     it('all arguments equal zero', async () => {
       await expect(
-        poolAddress.computeAddress(ZeroAddress, ZeroAddress, ZeroAddress, ZeroAddress, 0)
+        poolAddress.computeAddress(ZeroAddress, ZeroAddress, ZeroAddress, 0, 0)
       ).to.be.revertedWith('Invalid order of tokens');
+    });
+
+    it('matches the off-chain calculation for zero and the full uint160 nonce range', async () => {
+      const deployer = '0x5FbDB2315678afecb367f032d93F642f64180aa3';
+      const token0 = '0x1000000000000000000000000000000000000000';
+      const token1 = '0x2000000000000000000000000000000000000000';
+      for (const nonce of [0n, 1n, (1n << 160n) - 1n]) {
+        expect(await poolAddress.computeAddress(deployer, token0, token1, nonce, 0)).to.eq(
+          computePoolAddressByNonce(deployer, [token1, nonce, token0])
+        );
+      }
     });
 
     it('matches example from core repo', async () => {
@@ -38,7 +49,7 @@ describe('PoolAddress', () => {
           '0x5FbDB2315678afecb367f032d93F642f64180aa3',
           '0x1000000000000000000000000000000000000000',
           '0x2000000000000000000000000000000000000000',
-          ZeroAddress,
+          0,
           250
         )
       ).to.matchSnapshot();
@@ -50,7 +61,7 @@ describe('PoolAddress', () => {
           '0x5FbDB2315678afecb367f032d93F642f64180aa3',
           '0x2000000000000000000000000000000000000000',
           '0x1000000000000000000000000000000000000000',
-          ZeroAddress,
+          0,
           3000
         )
       ).to.be.revertedWith('Invalid order of tokens');
@@ -62,7 +73,7 @@ describe('PoolAddress', () => {
           '0x5FbDB2315678afecb367f032d93F642f64180aa3',
           '0x1000000000000000000000000000000000000000',
           '0x2000000000000000000000000000000000000000',
-          ZeroAddress,
+          0,
           3000
         )
       );

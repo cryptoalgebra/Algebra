@@ -18,7 +18,7 @@ abstract contract PoolInitializer is IPoolInitializer, PeripheryImmutableState {
     function createAndInitializePoolIfNecessary(
         address token0,
         address token1,
-        address deployer,
+        uint160 poolNonce,
         uint160 sqrtPriceX96,
         bytes calldata data
     ) external payable override returns (address pool) {
@@ -26,26 +26,23 @@ abstract contract PoolInitializer is IPoolInitializer, PeripheryImmutableState {
 
         IAlgebraFactory _factory = IAlgebraFactory(factory);
 
-        if (deployer == address(0)) pool = _factory.poolByPair(token0, token1);
-        else {
-            pool = _factory.customPoolByPair(deployer, token0, token1);
-        }
-
-        if (pool == address(0)) {
-            if (deployer == address(0)) {
-                pool = _factory.createPool(token0, token1, data);
-
-                _initializePool(pool, sqrtPriceX96);
-            }
-        } else {
-            uint160 sqrtPriceX96Existing = IAlgebraPool(pool)._getSqrtPrice();
-            if (sqrtPriceX96Existing == 0) {
-                _initializePool(pool, sqrtPriceX96);
-            }
-        }
+        pool = _factory.poolByNonce(token0, token1, poolNonce);
+        if (pool == address(0)) return createAndInitializePool(token0, token1, poolNonce, sqrtPriceX96, data);
+        if (IAlgebraPool(pool)._getSqrtPrice() == 0) IAlgebraPool(pool).initialize(sqrtPriceX96);
     }
 
-    function _initializePool(address pool, uint160 initPrice) private {
-        IAlgebraPool(pool).initialize(initPrice);
+    /// @inheritdoc IPoolInitializer
+    function createAndInitializePool(
+        address token0,
+        address token1,
+        uint160 expectedNonce,
+        uint160 sqrtPriceX96,
+        bytes calldata data
+    ) public payable override returns (address pool) {
+        require(token0 < token1, 'Invalid order of tokens');
+        IAlgebraFactory _factory = IAlgebraFactory(factory);
+        require(_factory.poolCount(token0, token1) == expectedNonce, 'Unexpected pool nonce');
+        pool = _factory.createPool(token0, token1, data);
+        IAlgebraPool(pool).initialize(sqrtPriceX96);
     }
 }

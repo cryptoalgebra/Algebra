@@ -8,8 +8,8 @@ contract TestCallbackValidation {
         address factory,
         address tokenA,
         address tokenB,
-        address deployer
+        uint160 poolNonce
     ) external view returns (IAlgebraPool pool) {
-        return CallbackValidation.verifyCallback(factory, tokenA, tokenB, deployer);
+        return CallbackValidation.verifyCallback(factory, poolNonce, tokenA, tokenB);
     }
 }

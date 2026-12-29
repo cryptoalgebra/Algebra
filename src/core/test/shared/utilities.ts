@@ -1,5 +1,5 @@
 import bn from 'bignumber.js';
-import { BigNumberish, AbiCoder, ContractTransactionResponse, keccak256, getAddress, Wallet, MaxUint256 } from 'ethers';
+import { BigNumberish, AbiCoder, ContractTransactionResponse, keccak256, getCreate2Address as computeCreate2Address, Wallet, MaxUint256 } from 'ethers';
 import { TestAlgebraCallee, TestAlgebraRouter, MockTimeAlgebraPool, TestERC20 } from '../../typechain';
 
 export const MaxUint128 = 2n ** 128n - 1n;
@@ -32,43 +32,12 @@ export function expandTo18Decimals(n: number): bigint {
 export function getCreate2Address(
   poolDeployerAddress: string,
   [tokenA, tokenB]: [string, string],
-  bytecode: string
+  bytecode: string,
+  poolNonce: BigNumberish = 0
 ): string {
   const [token0, token1] = tokenA.toLowerCase() < tokenB.toLowerCase() ? [tokenA, tokenB] : [tokenB, tokenA];
-  const constructorArgumentsEncoded = AbiCoder.defaultAbiCoder().encode(['address', 'address'], [token0, token1]);
-  const create2Inputs = [
-    '0xff',
-    poolDeployerAddress,
-    // salt
-    keccak256(constructorArgumentsEncoded),
-    // init code. bytecode + constructor arguments
-    keccak256(bytecode),
-  ];
-  const sanitizedInputs = `0x${create2Inputs.map((i) => i.slice(2)).join('')}`;
-  return getAddress(`0x${keccak256(sanitizedInputs).slice(-40)}`);
-}
-
-export function getCreate2CustomAddress(
-  poolDeployerAddress: string,
-  customDeployerAddress: string,
-  [tokenA, tokenB]: [string, string],
-  bytecode: string
-): string {
-  const [token0, token1] = tokenA.toLowerCase() < tokenB.toLowerCase() ? [tokenA, tokenB] : [tokenB, tokenA];
-  const constructorArgumentsEncoded = AbiCoder.defaultAbiCoder().encode(
-    ['address', 'address', 'address'],
-    [customDeployerAddress, token0, token1]
-  );
-  const create2Inputs = [
-    '0xff',
-    poolDeployerAddress,
-    // salt
-    keccak256(constructorArgumentsEncoded),
-    // init code. bytecode + constructor arguments
-    keccak256(bytecode),
-  ];
-  const sanitizedInputs = `0x${create2Inputs.map((i) => i.slice(2)).join('')}`;
-  return getAddress(`0x${keccak256(sanitizedInputs).slice(-40)}`);
+  const salt = keccak256(AbiCoder.defaultAbiCoder().encode(['uint160', 'address', 'address'], [poolNonce, token0, token1]));
+  return computeCreate2Address(poolDeployerAddress, salt, keccak256(bytecode));
 }
 
 export function encodeCallback(address: string, paid0?: bigint, paid1?: bigint): string {

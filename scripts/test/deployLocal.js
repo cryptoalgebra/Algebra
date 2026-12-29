@@ -57,12 +57,15 @@ async function mintFullRangeLiquidity(deploysData) {
   const { abi: NfTPosManagerAbi } = require('../../src/periphery/artifacts/contracts/NonfungiblePositionManager.sol/NonfungiblePositionManager.json');
   const positionManager = new ethers.Contract(deploysData.nonfungiblePositionManager, NfTPosManagerAbi, signer);
 
-  const tx1 = await positionManager.createAndInitializePoolIfNecessary(deploysData.testToken0, deploysData.testToken1, encodePriceSqrt(1, 1));
-  await tx1.wait();
+  const { abi: FactoryAbi } = require('../../src/core/artifacts/contracts/AlgebraFactory.sol/AlgebraFactory.json');
+  const algebraFactory = new ethers.Contract(deploysData.factory, FactoryAbi, signer);
+  const { testToken0: token0, testToken1: token1 } = deploysData;
+  const poolNonce = await algebraFactory.poolCount(token0, token1);
 
   const mintParams = {
-    token0: deploysData.testToken0,
-    token1: deploysData.testToken1,
+    token0,
+    token1,
+    poolNonce,
     tickLower: -887220,
     tickUpper: 887220,
     amount0Desired: 10n * 10n ** 18n,
@@ -73,27 +76,26 @@ async function mintFullRangeLiquidity(deploysData) {
     deadline: 2n ** 32n - 1n,
   };
 
-  const mintResult = await positionManager.mint.staticCall(mintParams);
-  const tx2 = await positionManager.mint(mintParams);
-  await tx2.wait();
+  const tx = await positionManager.multicall([
+    positionManager.interface.encodeFunctionData('createAndInitializePool', [token0, token1, poolNonce, encodePriceSqrt(1, 1), '0x']),
+    positionManager.interface.encodeFunctionData('mint', [mintParams]),
+  ]);
+  const receipt = await tx.wait();
+  const minted = receipt.logs.find(log => log.address === ethers.getAddress(positionManager.target) && log.eventName === 'IncreaseLiquidity');
+  console.log(`Pool address: ${minted.args.pool}, nonce: ${poolNonce}`);
+  console.log(`Liquidity minted, tokenId: ${minted.args.tokenId}`);
 
-  const { abi: FactoryAbi } = require('../../src/core/artifacts/contracts/AlgebraFactory.sol/AlgebraFactory.json');
-  const algebraFactory = new ethers.Contract(deploysData.factory, FactoryAbi, signer);
-
-  const poolAddress = await algebraFactory.poolByPair.staticCall(deploysData.testToken0, deploysData.testToken1);
-  console.log(`Pool address: ${poolAddress}`);
-  console.log(`Liquidity minted, tokenId: ${mintResult.tokenId}`);
-
-  return poolAddress;
+  return { poolAddress: minted.args.pool, poolNonce };
 }
 
-async function doSwapZtO(deploysData) {
+async function doSwapZtO(deploysData, poolNonce) {
   const { abi: SwapRouterAbi } = require('../../src/periphery/artifacts/contracts/SwapRouter.sol/SwapRouter.json');
   const swapRouter = new ethers.Contract(deploysData.swapRouter, SwapRouterAbi, signer);
 
   const tx = await swapRouter.exactInputSingle({
     tokenIn: deploysData.testToken0,
     tokenOut: deploysData.testToken1,
+    poolNonce,
     recipient: signer.address,
     deadline: 2n ** 32n - 1n,
     amountIn: (1n * 10n ** 18n) / 100n,
@@ -127,8 +129,8 @@ async function main() {
 
   const deploysData = getDeploysData();
   await approveTestTokens(deploysData);
-  const poolAddress = await mintFullRangeLiquidity(deploysData);
-  await doSwapZtO(deploysData);
+  const { poolAddress, poolNonce } = await mintFullRangeLiquidity(deploysData);
+  await doSwapZtO(deploysData, poolNonce);
   await getPoolFullState(deploysData, poolAddress);
 }
 

@@ -5,23 +5,23 @@ pragma solidity >=0.5.0;
 /// @dev Credit to Uniswap Labs under GPL-2.0-or-later license:
 /// https://github.com/Uniswap/v3-periphery
 library PoolAddress {
-    bytes32 internal constant POOL_INIT_CODE_HASH = 0xba2ea717bf4070dbd310b812ecdc46d08e90acf2c57a8b9da803c4c1d40dd23c;
+    bytes32 internal constant POOL_INIT_CODE_HASH = 0x87ad07670dc70b776c4eb1627556f0c68508f5283c2f988f81c606f946877f46;
 
     /// @notice The identifying key of the pool
     struct PoolKey {
-        address deployer;
+        uint160 poolNonce;
         address token0;
         address token1;
     }
 
     /// @notice Returns PoolKey: the ordered tokens
-    /// @param deployer The custom pool deployer address
+    /// @param poolNonce The pair-local pool nonce
     /// @param tokenA The first token of a pool, unsorted
     /// @param tokenB The second token of a pool, unsorted
     /// @return Poolkey The pool details with ordered token0 and token1 assignments
-    function getPoolKey(address deployer, address tokenA, address tokenB) internal pure returns (PoolKey memory) {
+    function getPoolKey(uint160 poolNonce, address tokenA, address tokenB) internal pure returns (PoolKey memory) {
         if (tokenA > tokenB) (tokenA, tokenB) = (tokenB, tokenA);
-        return PoolKey({deployer: deployer, token0: tokenA, token1: tokenB});
+        return PoolKey({poolNonce: poolNonce, token0: tokenA, token1: tokenB});
     }
 
     /// @notice Deterministically computes the pool address given the poolDeployer and PoolKey
@@ -37,11 +37,7 @@ library PoolAddress {
                         abi.encodePacked(
                             hex'ff',
                             poolDeployer,
-                            keccak256(
-                                key.deployer == address(0)
-                                    ? abi.encode(key.token0, key.token1)
-                                    : abi.encode(key.deployer, key.token0, key.token1)
-                            ),
+                            keccak256(abi.encode(key.poolNonce, key.token0, key.token1)),
                             POOL_INIT_CODE_HASH
                         )
                     )

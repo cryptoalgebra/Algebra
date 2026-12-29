@@ -24,9 +24,6 @@ contract AlgebraFactory is IAlgebraFactory, Ownable2Step, AccessControlEnumerabl
   bytes32 public constant override POOLS_ADMINISTRATOR_ROLE = keccak256('POOLS_ADMINISTRATOR'); // it`s here for the public visibility of the value
 
   /// @inheritdoc IAlgebraFactory
-  bytes32 public constant override CUSTOM_POOL_DEPLOYER = keccak256('CUSTOM_POOL_DEPLOYER');
-
-  /// @inheritdoc IAlgebraFactory
   address public immutable override poolDeployer;
 
   /// @inheritdoc IAlgebraFactory
@@ -59,15 +56,13 @@ contract AlgebraFactory is IAlgebraFactory, Ownable2Step, AccessControlEnumerabl
   /// @inheritdoc IAlgebraFactory
   address public override pendingAlgebraFeeManager;
 
-  /// @inheritdoc IAlgebraFactory
-  mapping(address => mapping(address => address)) public override poolByPair;
-
-  /// @inheritdoc IAlgebraFactory
-  mapping(address => mapping(address => mapping(address => address))) public override customPoolByPair;
+  /// @dev The number of deployed pools is also the next nonce for the sorted token pair.
+  mapping(address => mapping(address => uint160)) private _poolCount;
+  mapping(address => mapping(address => mapping(uint160 => address))) private _pools;
 
   /// @inheritdoc IAlgebraFactory
   /// @dev keccak256 of AlgebraPool init bytecode. Used to compute pool address deterministically
-  bytes32 public constant POOL_INIT_CODE_HASH = 0xba2ea717bf4070dbd310b812ecdc46d08e90acf2c57a8b9da803c4c1d40dd23c;
+  bytes32 public constant POOL_INIT_CODE_HASH = 0x87ad07670dc70b776c4eb1627556f0c68508f5283c2f988f81c606f946877f46;
 
   constructor(address _poolDeployer) Ownable(msg.sender) {
     require(_poolDeployer != address(0));
@@ -104,78 +99,54 @@ contract AlgebraFactory is IAlgebraFactory, Ownable2Step, AccessControlEnumerabl
 
   /// @inheritdoc IAlgebraFactory
   function computePoolAddress(address token0, address token1) public view override returns (address pool) {
-    pool = address(uint160(uint256(keccak256(abi.encodePacked(hex'ff', poolDeployer, keccak256(abi.encode(token0, token1)), POOL_INIT_CODE_HASH)))));
+    return computePoolAddressByNonce(token0, token1, 0);
   }
 
   /// @inheritdoc IAlgebraFactory
-  function computeCustomPoolAddress(address deployer, address token0, address token1) public view override returns (address customPool) {
-    customPool = address(
-      uint160(uint256(keccak256(abi.encodePacked(hex'ff', poolDeployer, keccak256(abi.encode(deployer, token0, token1)), POOL_INIT_CODE_HASH))))
-    );
+  function computePoolAddressByNonce(address token0, address token1, uint160 poolNonce) public view override returns (address pool) {
+    bytes32 salt = keccak256(abi.encode(poolNonce, token0, token1));
+    pool = address(uint160(uint256(keccak256(abi.encodePacked(hex'ff', poolDeployer, salt, POOL_INIT_CODE_HASH)))));
+  }
+
+  /// @inheritdoc IAlgebraFactory
+  function poolCount(address tokenA, address tokenB) external view override returns (uint160) {
+    return tokenA < tokenB ? _poolCount[tokenA][tokenB] : _poolCount[tokenB][tokenA];
+  }
+
+  /// @inheritdoc IAlgebraFactory
+  function poolByPair(address tokenA, address tokenB) external view override returns (address pool) {
+    return poolByNonce(tokenA, tokenB, 0);
+  }
+
+  /// @inheritdoc IAlgebraFactory
+  function poolByNonce(address tokenA, address tokenB, uint160 poolNonce) public view override returns (address pool) {
+    (address token0, address token1) = tokenA < tokenB ? (tokenA, tokenB) : (tokenB, tokenA);
+    pool = _pools[token0][token1][poolNonce];
   }
 
   /// @inheritdoc IAlgebraFactory
   function createPool(address tokenA, address tokenB, bytes calldata data) external override nonReentrant returns (address pool) {
-    return _createPool(address(0), msg.sender, tokenA, tokenB, data);
-  }
-
-  /// @inheritdoc IAlgebraFactory
-  function createCustomPool(
-    address deployer,
-    address creator,
-    address tokenA,
-    address tokenB,
-    bytes calldata data
-  ) external override nonReentrant returns (address customPool) {
-    require(hasRole(CUSTOM_POOL_DEPLOYER, msg.sender), 'Can`t create custom pools');
-    return _createPool(deployer, creator, tokenA, tokenB, data);
-  }
-
-  function _createPool(address deployer, address creator, address tokenA, address tokenB, bytes memory data) private returns (address pool) {
     require(tokenA != tokenB);
     (address token0, address token1) = tokenA < tokenB ? (tokenA, tokenB) : (tokenB, tokenA);
     require(token0 != address(0));
+    uint160 poolNonce = _poolCount[token0][token1];
 
-    mapping(address => mapping(address => address)) storage _poolByPair = deployer == address(0) ? poolByPair : customPoolByPair[deployer];
-    require(_poolByPair[token0][token1] == address(0));
-
+    IAlgebraPluginFactory pluginFactory = defaultPluginFactory;
     address plugin;
-    if (deployer == address(0)) {
-      if (address(defaultPluginFactory) != address(0)) {
-        plugin = defaultPluginFactory.beforeCreatePoolHook(computePoolAddress(token0, token1), creator, address(0), token0, token1, data);
-      }
-    } else {
-      plugin = IAlgebraPluginFactory(msg.sender).beforeCreatePoolHook(
-        computeCustomPoolAddress(deployer, token0, token1),
-        creator,
-        deployer,
-        token0,
-        token1,
-        data
-      );
+    if (address(pluginFactory) != address(0)) {
+      plugin = pluginFactory.beforeCreatePoolHook(computePoolAddressByNonce(token0, token1, poolNonce), msg.sender, poolNonce, token0, token1, data);
     }
-
-    pool = IAlgebraPoolDeployer(poolDeployer).deploy(plugin, token0, token1, deployer);
-
-    if (deployer == address(0)) {
-      if (address(defaultPluginFactory) != address(0)) {
-        defaultPluginFactory.afterCreatePoolHook(plugin, pool, deployer);
-      }
-    } else {
-      IAlgebraPluginFactory(msg.sender).afterCreatePoolHook(plugin, pool, deployer);
+    pool = IAlgebraPoolDeployer(poolDeployer).deploy(plugin, token0, token1, poolNonce);
+    if (address(pluginFactory) != address(0)) {
+      pluginFactory.afterCreatePoolHook(plugin, pool, poolNonce);
     }
-
-    _poolByPair[token0][token1] = pool;
-    _poolByPair[token1][token0] = pool;
-
-    // also emit Pool for custom pools so indexers that only watch this event still discover them
+    _poolCount[token0][token1] = poolNonce + 1;
+    _pools[token0][token1][poolNonce] = pool;
     emit Pool(token0, token1, pool);
-    if (deployer != address(0)) {
-      emit CustomPool(deployer, token0, token1, pool);
-    }
+    emit PoolWithNonce(token0, token1, poolNonce, pool);
 
     if (address(vaultFactory) != address(0)) {
-      address vault = vaultFactory.createVaultForPool(pool, creator, deployer, token0, token1);
+      address vault = vaultFactory.createVaultForPool(pool, msg.sender, poolNonce, token0, token1);
       IAlgebraPool(pool).setCommunityVault(vault);
     }
   }

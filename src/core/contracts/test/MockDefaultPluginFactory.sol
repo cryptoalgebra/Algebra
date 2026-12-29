@@ -9,13 +9,24 @@ import './MockPoolPlugin.sol';
 contract MockDefaultPluginFactory is IAlgebraPluginFactory {
   mapping(address => address) public pluginsForPools;
 
-  event DataOnPoolCreation(bytes data);
+  event BeforeCreatePool(address pool, address creator, uint160 poolNonce, address token0, address token1, bytes data);
+  event AfterCreatePool(address plugin, address pool, uint160 poolNonce);
 
-  function afterCreatePoolHook(address plugin, address pool, address deployer) external override {}
+  function beforeCreatePoolHook(
+    address pool,
+    address creator,
+    uint160 poolNonce,
+    address token0,
+    address token1,
+    bytes calldata data
+  ) external override returns (address plugin) {
+    emit BeforeCreatePool(pool, creator, poolNonce, token0, token1, data);
 
-  function beforeCreatePoolHook(address pool, address, address, address, address, bytes calldata data) external override returns (address plugin) {
     plugin = address(new MockPoolPlugin(pool));
     pluginsForPools[pool] = plugin;
-    emit DataOnPoolCreation(data);
+  }
+
+  function afterCreatePoolHook(address plugin, address pool, uint160 poolNonce) external override {
+    emit AfterCreatePool(plugin, pool, poolNonce);
   }
 }

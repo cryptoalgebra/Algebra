@@ -5,9 +5,10 @@ import { expect } from './shared/expect';
 import { NonfungibleTokenPositionDescriptor, MockTimeNonfungiblePositionManager, TestERC20 } from '../typechain';
 import completeFixture from './shared/completeFixture';
 import { encodePriceSqrt } from './shared/encodePriceSqrt';
-import { FeeAmount, TICK_SPACINGS, tokenAddresses, ZERO_ADDRESS } from './shared/constants';
+import { FeeAmount, TICK_SPACINGS, tokenAddresses } from './shared/constants';
 import { getMaxTick, getMinTick } from './shared/ticks';
 import { sortedTokens } from './shared/tokenSort';
+import { computePoolAddressByNonce } from './shared/computePoolAddress';
 import { extractJSONFromURI } from './shared/extractJSONFromURI';
 
 type TestERC20WithAddress = TestERC20 & { address: string | undefined };
@@ -94,13 +95,13 @@ describe('NonfungibleTokenPositionDescriptor', () => {
   describe('#tokenURI', () => {
     it('displays Native as token symbol for WNativeToken token', async () => {
       const [token0, token1] = await sortedTokens(wnative, tokens[1]);
-      await nft.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+      await nft.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(1, 1), '0x');
       await wnative.approve(nft, 100);
       await tokens[1].approve(nft, 100);
       await nft.mint({
         token0: token0,
         token1: token1,
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         recipient: wallets[0].address,
@@ -119,13 +120,14 @@ describe('NonfungibleTokenPositionDescriptor', () => {
 
     it('displays returned token symbols when neither token is WNativeToken ', async () => {
       const [token0, token1] = await sortedTokens(tokens[2], tokens[1]);
-      await nft.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+      await nft.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(1, 1), '0x');
+      await nft.createAndInitializePool(token0, token1, 1, encodePriceSqrt(1, 1), '0x');
       await tokens[1].approve(nft, 100);
       await tokens[2].approve(nft, 100);
       await nft.mint({
         token0: token0,
         token1: token1,
-        deployer: ZERO_ADDRESS,
+        poolNonce: 1,
         tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         recipient: wallets[0].address,
@@ -137,6 +139,8 @@ describe('NonfungibleTokenPositionDescriptor', () => {
       });
 
       const metadata = extractJSONFromURI(await nft.tokenURI(1));
+      const expectedPool = computePoolAddressByNonce(await nft.poolDeployer(), [await token0.getAddress(), 1, await token1.getAddress()]);
+      expect(metadata.description).to.contain('Pool Address: ' + expectedPool.toLowerCase());
       expect(metadata.name).to.match(/TEST\/TEST/);
       expect(metadata.description).to.match(/TEST-TEST/);
     });
@@ -151,13 +155,13 @@ describe('NonfungibleTokenPositionDescriptor', () => {
         { tokenAddress: await token0.getAddress(), tokenRatioSortOrder: 300 },
       ])) as any as NonfungibleTokenPositionDescriptor;
 
-      await nft.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+      await nft.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(1, 1), '0x');
       await tokens[1].approve(nft, 100);
       await tokens[2].approve(nft, 100);
       await nft.mint({
         token0: token0,
         token1: token1,
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         recipient: wallets[0].address,

@@ -11,7 +11,7 @@ pragma abicoder v2;
 /// https://github.com/Uniswap/v3-periphery
 interface IQuoterV2 {
     /// @notice Returns the amount out received for a given exact input swap without executing the swap
-    /// @param path The path of the swap, i.e. each token pair
+    /// @param path Packed input token followed by each uint160 pool nonce and next token in swap order
     /// @param amountInRequired The desired amount of the first token to swap
     /// @return amountOutList The amount of the last token that would be received
     /// @return amountInList The amount of the last token that should be paid
@@ -36,7 +36,7 @@ interface IQuoterV2 {
     struct QuoteExactInputSingleParams {
         address tokenIn;
         address tokenOut;
-        address deployer;
+        uint160 poolNonce;
         uint256 amountIn;
         uint160 limitSqrtPrice;
     }
@@ -45,6 +45,7 @@ interface IQuoterV2 {
     /// @param params The params for the quote, encoded as `QuoteExactInputSingleParams`
     /// tokenIn The token being swapped in
     /// tokenOut The token being swapped out
+    /// poolNonce The zero-based pool nonce within this pair
     /// amountIn The desired input amount
     /// limitSqrtPrice The price limit of the pool that cannot be exceeded by the swap
     /// @return amountOut The amount of `tokenOut` that would be received
@@ -67,7 +68,7 @@ interface IQuoterV2 {
         );
 
     /// @notice Returns the amount in required for a given exact output swap without executing the swap
-    /// @param path The path of the swap, i.e. each token pair. Path must be provided in reverse order
+    /// @param path Packed output token followed by each uint160 pool nonce and preceding token in reverse swap order
     /// @param amountOutRequired The amount of the last token to receive
     /// @return amountOutList The amount of the last token that would be received
     /// @return amountInList The amount of first token required to be paid
@@ -92,7 +93,7 @@ interface IQuoterV2 {
     struct QuoteExactOutputSingleParams {
         address tokenIn;
         address tokenOut;
-        address deployer;
+        uint160 poolNonce;
         uint256 amount;
         uint160 limitSqrtPrice;
     }
@@ -101,6 +102,7 @@ interface IQuoterV2 {
     /// @param params The params for the quote, encoded as `QuoteExactOutputSingleParams`
     /// tokenIn The token being swapped in
     /// tokenOut The token being swapped out
+    /// poolNonce The zero-based pool nonce within this pair
     /// amountOut The desired output amount
     /// limitSqrtPrice The price limit of the pool that cannot be exceeded by the swap
     /// @return amountOut The amount of the last token that would be received

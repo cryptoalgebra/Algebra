@@ -22,8 +22,8 @@ contract AlgebraPoolExtension is AlgebraPoolBase, ReentrancyGuard {
 
   /// @dev Deployed by the factory, which is `msg.sender` here. The extension needs only `factory`, for the permission checks.
   /// It is shared by all pools, so logic that needs the tokens or other pool immutables (e.g. flash) cannot be moved here as is
-  function _getDeployParameters() internal view virtual override returns (address, address, address, address, address, address) {
-    return (address(0), msg.sender, address(0), address(0), address(0), address(0));
+  function _getDeployParameters() internal view virtual override returns (address, address, address, address, address, uint160) {
+    return (address(0), msg.sender, address(0), address(0), address(0), 0);
   }
 
   /// @inheritdoc IAlgebraPoolActions

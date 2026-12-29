@@ -17,9 +17,8 @@ interface IAlgebraPoolImmutables {
   /// @return The token contract address
   function token1() external view returns (address);
 
-  /// @notice The custom deployer the pool was created with, part of the pool address computation for custom pools
-  /// @return The custom deployer address, or zero for standard pools
-  function deployer() external view returns (address);
+  /// @notice The immutable zero-based nonce within the token pair
+  function poolNonce() external view returns (uint160);
 
   /// @notice The maximum amount of position liquidity that can use any tick in the range
   /// @dev This parameter is enforced per tick to prevent liquidity from overflowing a uint128 at any point, and

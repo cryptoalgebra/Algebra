@@ -13,7 +13,7 @@ contract AlgebraPoolDeployer is IAlgebraPoolDeployer {
   /// @dev two storage slots for dense cache packing
   bytes32 private cache0;
   bytes32 private cache1;
-  address private cacheDeployer;
+  uint160 private cachePoolNonce;
 
   address private immutable extension;
   address private immutable factory;
@@ -29,29 +29,23 @@ contract AlgebraPoolDeployer is IAlgebraPoolDeployer {
     external
     view
     override
-    returns (address _plugin, address _factory, address _token0, address _token1, address _extension, address _deployer)
+    returns (address _plugin, address _factory, address _token0, address _token1, address _extension, uint160 _poolNonce)
   {
     (_plugin, _token0, _token1) = _readFromCache();
     _factory = factory;
     _extension = extension;
-    _deployer = cacheDeployer;
+    _poolNonce = cachePoolNonce;
   }
 
   /// @inheritdoc IAlgebraPoolDeployer
-  function deploy(address plugin, address token0, address token1, address deployer) external override returns (address pool) {
+  function deploy(address plugin, address token0, address token1, uint160 poolNonce) external override returns (address pool) {
     require(msg.sender == factory);
 
     _writeToCache(plugin, token0, token1);
-    cacheDeployer = deployer;
+    cachePoolNonce = poolNonce;
 
-    bytes memory _encodedParams;
-    if (deployer == address(0)) {
-      _encodedParams = abi.encode(token0, token1);
-    } else {
-      _encodedParams = abi.encode(deployer, token0, token1);
-    }
-    pool = address(new AlgebraPool{salt: keccak256(_encodedParams)}());
-    (cache0, cache1, cacheDeployer) = (bytes32(0), bytes32(0), address(0));
+    pool = address(new AlgebraPool{salt: keccak256(abi.encode(poolNonce, token0, token1))}());
+    (cache0, cache1, cachePoolNonce) = (bytes32(0), bytes32(0), 0);
   }
 
   /// @notice densely packs three addresses into two storage slots

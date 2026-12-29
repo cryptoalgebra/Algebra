@@ -15,17 +15,17 @@ interface IAlgebraPoolDeployer {
   /// @return token0 The first token of the pool by address sort order
   /// @return token1 The second token of the pool by address sort order
   /// @return extension The pool extension contract address
-  /// @return deployer The custom deployer address (or zero for standard pools)
+  /// @return poolNonce The zero-based pool nonce within this pair
   function getDeployParameters()
     external
     view
-    returns (address plugin, address factory, address token0, address token1, address extension, address deployer);
+    returns (address plugin, address factory, address token0, address token1, address extension, uint160 poolNonce);
 
   /// @dev Deploys a pool with the given parameters by transiently setting the parameters in cache.
   /// @param plugin The pool associated plugin (if any)
   /// @param token0 The first token of the pool by address sort order
   /// @param token1 The second token of the pool by address sort order
-  /// @param deployer The custom deployer address (or zero for standard pools)
+  /// @param poolNonce The zero-based pool nonce within this pair
   /// @return pool The deployed pool's address
-  function deploy(address plugin, address token0, address token1, address deployer) external returns (address pool);
+  function deploy(address plugin, address token0, address token1, uint160 poolNonce) external returns (address pool);
 }

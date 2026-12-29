@@ -1,5 +1,5 @@
 import { Wallet, MaxUint256, Interface } from 'ethers';
-import { blockTimestamp, BNe18, FeeAmount, getCurrentTick, maxGas, encodePath, arrayWrap, getMinTick, getMaxTick, ZERO_ADDRESS, expect } from '../shared/index';
+import { blockTimestamp, BNe18, FeeAmount, getCurrentTick, maxGas, encodePath, arrayWrap, getMinTick, getMaxTick, expect } from '../shared/index';
 import _ from 'lodash';
 import { TestERC20, INonfungiblePositionManager, AlgebraEternalFarming, IAlgebraPool, TestIncentiveId, FarmingCenter } from '../../typechain';
 import abi from '../../artifacts/contracts/farmings/EternalVirtualPool.sol/EternalVirtualPool.json';
@@ -157,6 +157,7 @@ export class HelperCommands {
     const tokenId = await mintPosition(this.nft.connect(params.lp), {
       token0: await params.tokensToFarm[0].getAddress(),
       token1: await params.tokensToFarm[1].getAddress(),
+      poolNonce: await (await ethers.getContractAt('IAlgebraPool', params.createIncentiveResult.poolAddress)).poolNonce(),
       fee: FeeAmount.MEDIUM,
       tickLower: params.ticks[0],
       tickUpper: params.ticks[1],
@@ -193,6 +194,7 @@ export class HelperCommands {
     const tokenId = await mintPosition(this.nft.connect(params.lp), {
       token0: await params.tokens[0].getAddress(),
       token1: await params.tokens[1].getAddress(),
+      poolNonce: params.poolNonce,
       fee,
       tickLower: params.tickLower || getMinTick(fee),
       tickUpper: params.tickUpper || getMaxTick(fee),
@@ -268,7 +270,8 @@ export class HelperCommands {
       return MAKE_TICK_GO_UP ? tick > params.desiredValue : tick < params.desiredValue;
     };
 
-    const [tok0Address, tok1Address] = await Promise.all([this.pool.connect(actor).token0(), this.pool.connect(actor).token1()]);
+    const pool = this.pool.connect(actor);
+    const [tok0Address, tok1Address, poolNonce] = await Promise.all([pool.token0(), pool.token1(), pool.poolNonce()]);
     const erc20 = await ethers.getContractFactory('TestERC20');
     const tok0 = erc20.attach(tok0Address) as any as TestERC20;
     const tok1 = erc20.attach(tok1Address) as any as TestERC20;
@@ -277,7 +280,7 @@ export class HelperCommands {
       const amountIn = BNe18(1);
       const erc20Helper = new ERC20Helper();
       await erc20Helper.ensureBalancesAndApprovals(actor, [tok0, tok1], amountIn, await this.router.getAddress());
-      const path = encodePath(MAKE_TICK_GO_UP ? [tok1Address, ZERO_ADDRESS, tok0Address] : [tok0Address, ZERO_ADDRESS, tok1Address]);
+      const path = encodePath(MAKE_TICK_GO_UP ? [tok1Address, poolNonce, tok0Address] : [tok0Address, poolNonce, tok1Address]);
       await this.router.connect(actor).exactInput(
         { recipient: actor.address, deadline: MaxUint256, path, amountIn: amountIn / 10n, amountOutMinimum: 0 },
         maxGas
@@ -295,7 +298,8 @@ export class HelperCommands {
 
     const actor = params.trader || this.actors.traderUser0();
 
-    const [tok0Address, tok1Address] = await Promise.all([this.pool.connect(actor).token0(), this.pool.connect(actor).token1()]);
+    const pool = this.pool.connect(actor);
+    const [tok0Address, tok1Address, poolNonce] = await Promise.all([pool.token0(), pool.token1(), pool.poolNonce()]);
     const erc20 = await ethers.getContractFactory('TestERC20');
     const tok0 = erc20.attach(tok0Address) as any as TestERC20;
     const tok1 = erc20.attach(tok1Address) as any as TestERC20;
@@ -327,7 +331,7 @@ export class HelperCommands {
         deadline: MaxUint256,
         tokenIn: zto ? tok0Address : tok1Address,
         tokenOut: zto ? tok1Address : tok0Address,
-        deployer: ZERO_ADDRESS,
+        poolNonce,
         amountIn: 2n ** 128n - 1n,
         amountOutMinimum: 0,
         limitSqrtPrice: priceAtTarget,
@@ -343,7 +347,8 @@ export class HelperCommands {
     const MAKE_TICK_GO_UP = params.direction === 'up';
     const actor = params.trader || this.actors.traderUser0();
 
-    const [tok0Address, tok1Address] = await Promise.all([this.pool.connect(actor).token0(), this.pool.connect(actor).token1()]);
+    const pool = this.pool.connect(actor);
+    const [tok0Address, tok1Address, poolNonce] = await Promise.all([pool.token0(), pool.token1(), pool.poolNonce()]);
     const erc20 = await ethers.getContractFactory('TestERC20');
     const tok0 = erc20.attach(tok0Address) as any as TestERC20;
     const tok1 = erc20.attach(tok1Address) as any as TestERC20;
@@ -352,7 +357,7 @@ export class HelperCommands {
     const erc20Helper = new ERC20Helper();
     await erc20Helper.ensureBalancesAndApprovals(actor, [tok0, tok1], amountIn, await this.router.getAddress());
 
-    const path = encodePath(MAKE_TICK_GO_UP ? [tok1Address, ZERO_ADDRESS, tok0Address] : [tok0Address, ZERO_ADDRESS, tok1Address]);
+    const path = encodePath(MAKE_TICK_GO_UP ? [tok1Address, poolNonce, tok0Address] : [tok0Address, poolNonce, tok1Address]);
     return this.router.connect(actor).exactInput(
       { recipient: actor.address, deadline: MaxUint256, path, amountIn: amountIn / 10n, amountOutMinimum: 0 },
       maxGas

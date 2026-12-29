@@ -12,14 +12,14 @@ contract PoolAddressTest {
         address factory,
         address token0,
         address token1,
-        address deployer,
+        uint160 poolNonce,
         uint24 fee
     ) external pure returns (address) {
         fee;
         return
             PoolAddress.computeAddress(
                 factory,
-                PoolAddress.PoolKey({deployer: deployer, token0: token0, token1: token1})
+                PoolAddress.PoolKey({poolNonce: poolNonce, token0: token0, token1: token1})
             );
     }
 
@@ -27,12 +27,15 @@ contract PoolAddressTest {
         address factory,
         address token0,
         address token1,
-        address deployer,
+        uint160 poolNonce,
         uint24 fee
     ) external view returns (uint256) {
         fee;
         uint256 gasBefore = gasleft();
-        PoolAddress.computeAddress(factory, PoolAddress.PoolKey({deployer: deployer, token0: token0, token1: token1}));
+        PoolAddress.computeAddress(
+            factory,
+            PoolAddress.PoolKey({poolNonce: poolNonce, token0: token0, token1: token1})
+        );
         return gasBefore - gasleft();
     }
 }

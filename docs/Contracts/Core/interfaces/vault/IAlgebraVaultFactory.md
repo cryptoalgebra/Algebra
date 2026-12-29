@@ -33,23 +33,23 @@ returns address of the community fee vault for the pool
 ### createVaultForPool
 
 ```solidity
-function createVaultForPool(address pool, address creator, address deployer, address token0, address token1) external returns (address communityFeeVault)
+function createVaultForPool(address pool, address creator, uint160 poolNonce, address token0, address token1) external returns (address communityFeeVault)
 ```
-**Selector**: `0xb8a1d3c6`
+**Selector**: `0x689b2efa`
 
-creates the community fee vault for the pool if needed
+Creates the community fee vault for the pool if needed
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| pool | address | the address of Algebra Integral pool |
-| creator | address |  |
-| deployer | address |  |
-| token0 | address |  |
-| token1 | address |  |
+| pool | address | The address of the new pool |
+| creator | address | The caller of AlgebraFactory.createPool |
+| poolNonce | uint160 | The zero-based nonce assigned by the factory for this token pair |
+| token0 | address | The first token in address order |
+| token1 | address | The second token in address order |
 
 **Returns:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| communityFeeVault | address | the address of community fee vault |
+| communityFeeVault | address | The address of the community fee vault |
 

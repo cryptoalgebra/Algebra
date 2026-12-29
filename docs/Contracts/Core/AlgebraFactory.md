@@ -30,15 +30,6 @@ bytes32 constant POOLS_ADMINISTRATOR_ROLE = 0xb73ce166ead2f8e9add217713a7989e4ed
 role that can change the settings of pools, except the community fee and the community vault
 
 
-### CUSTOM_POOL_DEPLOYER
-```solidity
-bytes32 constant CUSTOM_POOL_DEPLOYER = 0xc9cf812513d9983585eb40fcfe6fd49fbb6a45815663ec33b30a6c6c7de3683b
-```
-**Selector**: `0x07810754`
-
-role that can call &#x60;createCustomPool&#x60; function
-
-
 ### poolDeployer
 ```solidity
 address immutable poolDeployer
@@ -133,29 +124,9 @@ address pendingAlgebraFeeManager
 Returns the address that can accept the Algebra fee manager role
 
 
-### poolByPair
-```solidity
-mapping(address => mapping(address => address)) poolByPair
-```
-**Selector**: `0xd9a641e1`
-
-Returns the pool address for a given pair of tokens, or address 0 if it does not exist
-
-*Developer note: tokenA and tokenB may be passed in either token0/token1 or token1/token0 order*
-
-### customPoolByPair
-```solidity
-mapping(address => mapping(address => mapping(address => address))) customPoolByPair
-```
-**Selector**: `0x23da36cc`
-
-Returns the custom pool address for a customDeployer and a given pair of tokens, or address 0 if it does not exist
-
-*Developer note: tokenA and tokenB may be passed in either token0/token1 or token1/token0 order*
-
 ### POOL_INIT_CODE_HASH
 ```solidity
-bytes32 constant POOL_INIT_CODE_HASH = 0xba2ea717bf4070dbd310b812ecdc46d08e90acf2c57a8b9da803c4c1d40dd23c
+bytes32 constant POOL_INIT_CODE_HASH = 0x87ad07670dc70b776c4eb1627556f0c68508f5283c2f988f81c606f946877f46
 ```
 **Selector**: `0xdc6fd8ab`
 
@@ -238,43 +209,100 @@ function computePoolAddress(address token0, address token1) public view returns 
 ```
 **Selector**: `0xd8ed2241`
 
-Deterministically computes the pool address given the token0 and token1
-
-*Developer note: The method does not check if such a pool has been created*
+Compatibility lookup for the predicted address at nonce zero with ordered tokens
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| token0 | address | first token |
-| token1 | address | second token |
+| token0 | address |  |
+| token1 | address |  |
 
 **Returns:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| pool | address | The contract address of the Algebra pool |
+| pool | address |  |
 
-### computeCustomPoolAddress
+### computePoolAddressByNonce
 
 ```solidity
-function computeCustomPoolAddress(address deployer, address token0, address token1) public view returns (address customPool)
+function computePoolAddressByNonce(address token0, address token1, uint160 poolNonce) public view returns (address pool)
 ```
-**Selector**: `0x1ba89df4`
+**Selector**: `0xafe78eef`
 
-Deterministically computes the custom pool address given the customDeployer, token0 and token1
-
-*Developer note: The method does not check if such a pool has been created*
+Predicts a pool address for ordered tokens, regardless of whether the pool exists
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| deployer | address |  |
-| token0 | address | first token |
-| token1 | address | second token |
+| token0 | address |  |
+| token1 | address |  |
+| poolNonce | uint160 |  |
 
 **Returns:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| customPool | address | The contract address of the Algebra pool |
+| pool | address |  |
+
+### poolCount
+
+```solidity
+function poolCount(address tokenA, address tokenB) external view returns (uint160)
+```
+**Selector**: `0x62849aa4`
+
+Number of pools for a pair in either order. Also the nonce of the next pool.
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| tokenA | address |  |
+| tokenB | address |  |
+
+**Returns:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| [0] | uint160 |  |
+
+### poolByPair
+
+```solidity
+function poolByPair(address tokenA, address tokenB) external view returns (address pool)
+```
+**Selector**: `0xd9a641e1`
+
+Compatibility lookup for poolByNonce(tokenA, tokenB, 0). Returns zero if the pair has no pools.
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| tokenA | address |  |
+| tokenB | address |  |
+
+**Returns:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| pool | address |  |
+
+### poolByNonce
+
+```solidity
+function poolByNonce(address tokenA, address tokenB, uint160 poolNonce) public view returns (address pool)
+```
+**Selector**: `0xb519348c`
+
+Returns the pool at the specified nonce or zero if missing. Tokens may be in either order.
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| tokenA | address |  |
+| tokenB | address |  |
+| poolNonce | uint160 |  |
+
+**Returns:**
+
+| Name | Type | Description |
+| ---- | ---- | ----------- |
+| pool | address |  |
 
 ### createPool
 
@@ -283,10 +311,10 @@ function createPool(address tokenA, address tokenB, bytes data) external returns
 ```
 **Selector**: `0x321935c6`
 
-Creates a pool for the given two tokens
+Creates a new pool with the next sequential nonce for this token pair, starting at zero
 
 *Developer note: tokenA and tokenB may be passed in either order: token0/token1 or token1/token0.
-The call will revert if the pool already exists or the token arguments are invalid.*
+Read poolNonce() on the returned pool to get its assigned nonce.*
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
@@ -299,32 +327,6 @@ The call will revert if the pool already exists or the token arguments are inval
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 | pool | address | The address of the newly created pool |
-
-### createCustomPool
-
-```solidity
-function createCustomPool(address deployer, address creator, address tokenA, address tokenB, bytes data) external returns (address customPool)
-```
-**Selector**: `0xdbbf3db4`
-
-Creates a custom pool for the given two tokens using &#x60;deployer&#x60; contract
-
-*Developer note: tokenA and tokenB may be passed in either order: token0/token1 or token1/token0.
-The call will revert if the pool already exists or the token arguments are invalid.*
-
-| Name | Type | Description |
-| ---- | ---- | ----------- |
-| deployer | address | The address of plugin deployer, also used for custom pool address calculation |
-| creator | address | The initiator of custom pool creation |
-| tokenA | address | One of the two tokens in the desired pool |
-| tokenB | address | The other of the two tokens in the desired pool |
-| data | bytes | The additional data bytes |
-
-**Returns:**
-
-| Name | Type | Description |
-| ---- | ---- | ----------- |
-| customPool | address | The address of the newly created custom pool |
 
 ### setDefaultCommunityFee
 
