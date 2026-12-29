@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 pragma solidity >=0.5.0;
 
+import '@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol';
 import '@openzeppelin/contracts/token/ERC20/IERC20.sol';
 import '@openzeppelin/contracts/token/ERC20/extensions/IERC20Permit.sol';
 
@@ -11,7 +12,7 @@ import '../interfaces/external/IERC20PermitAllowed.sol';
 /// @notice Functionality to call permit on any EIP-2612-compliant token for use in the route
 /// @dev These functions are expected to be embedded in multicalls to allow EOAs to approve a contract and call a function
 /// that requires an approval in a single transaction.
-abstract contract SelfPermit is ISelfPermit {
+abstract contract SelfPermit is ISelfPermit, ReentrancyGuardTransient {
     /// @inheritdoc ISelfPermit
     function selfPermit(
         address token,
@@ -20,7 +21,7 @@ abstract contract SelfPermit is ISelfPermit {
         uint8 v,
         bytes32 r,
         bytes32 s
-    ) public payable override {
+    ) public payable override nonReentrant {
         IERC20Permit(token).permit(msg.sender, address(this), value, deadline, v, r, s);
     }
 
@@ -44,7 +45,7 @@ abstract contract SelfPermit is ISelfPermit {
         uint8 v,
         bytes32 r,
         bytes32 s
-    ) public payable override {
+    ) public payable override nonReentrant {
         IERC20PermitAllowed(token).permit(msg.sender, address(this), nonce, expiry, true, v, r, s);
     }
 

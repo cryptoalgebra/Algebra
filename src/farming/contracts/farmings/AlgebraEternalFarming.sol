@@ -296,11 +296,10 @@ contract AlgebraEternalFarming is IAlgebraEternalFarming {
     if (isEmergencyWithdrawActivated) revert emergencyActivated();
     (bytes32 incentiveId, int24 tickLower, int24 tickUpper, uint128 liquidity, address virtualPoolAddress) = _enterFarming(key, tokenId);
 
-    // liquidity-weighted vesting timestamp, a small top-up on a large position barely moves it,
-    // a large top-up on a small pos pulls it close to now
+    // New liquidity has zero age. Round the weighted age down so the entry timestamp rounds up.
     uint64 enteredTimestamp = liquidity <= prevLiquidity
       ? prevEnteredTimestamp
-      : uint64((uint256(prevEnteredTimestamp) * prevLiquidity + block.timestamp * (liquidity - prevLiquidity)) / liquidity);
+      : uint64(block.timestamp - ((block.timestamp - prevEnteredTimestamp) * prevLiquidity) / liquidity);
 
     IAlgebraEternalVirtualPool virtualPool = IAlgebraEternalVirtualPool(virtualPoolAddress);
     (uint256 innerRewardGrowth0, uint256 innerRewardGrowth1) = _getInnerRewardsGrowth(virtualPool, tickLower, tickUpper);

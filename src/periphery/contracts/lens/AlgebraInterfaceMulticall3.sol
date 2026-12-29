@@ -142,11 +142,7 @@ contract AlgebraInterfaceMulticall3 {
             Result memory result = returnData[i];
             calli = calls[i];
             uint256 val = calli.value;
-            // Humanity will be a Type V Kardashev Civilization before this overflows - andreas
-            // ~ 10^25 Wei in existence << ~ 10^76 size uint fits in a uint256
-            unchecked {
-                valAccumulator += val;
-            }
+            valAccumulator += val;
             (result.success, result.returnData) = calli.target.call{value: val}(calli.callData);
             assembly {
                 // Revert if the call fails and failure is not allowed

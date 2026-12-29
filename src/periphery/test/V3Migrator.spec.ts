@@ -9,8 +9,7 @@ import {
   TestERC20,
   V3Migrator,
 } from '../typechain';
-import completeFixture from './shared/completeFixture';
-import { v2FactoryFixture } from './shared/externalFixtures';
+import { migrationFixture } from './shared/migrationFixture';
 
 import { abi as PAIR_V2_ABI } from '@uniswap/v2-core/build/UniswapV2Pair.json';
 import { expect } from 'chai';
@@ -20,53 +19,21 @@ import { sortedTokens } from './shared/tokenSort';
 import { getMaxTick, getMinTick } from './shared/ticks';
 import { ZERO_ADDRESS } from './shared/constants';
 
-type TestERC20WithAddress = TestERC20 & { address: string | undefined };
+type MigrationFixture = Awaited<ReturnType<typeof migrationFixture>>;
 
 describe('V3Migrator', () => {
   let wallet: Wallet;
 
-  const migratorFixture: () => Promise<{
-    factoryV2: Contract;
-    factoryV3: IAlgebraFactory;
-    token: TestERC20WithAddress;
-    wnative: IWNativeToken;
-    nft: MockTimeNonfungiblePositionManager;
-    migrator: V3Migrator;
-  }> = async () => {
-    const { factory, tokens, nft, wnative } = await completeFixture();
-    let _tokens = tokens as [TestERC20WithAddress, TestERC20WithAddress, TestERC20WithAddress];
-
-    const { factory: factoryV2 } = await v2FactoryFixture();
-
-    const token = _tokens[0];
-    token.address = await token.getAddress();
-
-    await token.approve(await factoryV2.getAddress(), MaxUint256);
-    await wnative.deposit({ value: 10000 });
-    await wnative.approve(nft, MaxUint256);
-
-    // deploy the migrator
-    const migrator = (await (
-      await ethers.getContractFactory('V3Migrator')
-    ).deploy(factory, wnative, nft, await factory.poolDeployer())) as any as V3Migrator;
-
-    return {
-      factoryV2,
-      factoryV3: factory,
-      token,
-      wnative,
-      nft,
-      migrator,
-    };
-  };
-
   let factoryV2: Contract;
   let factoryV3: IAlgebraFactory;
-  let token: TestERC20WithAddress;
+  let token: TestERC20;
   let wnative: IWNativeToken;
   let nft: MockTimeNonfungiblePositionManager;
   let migrator: V3Migrator;
   let pair: IUniswapV2Pair;
+  let expectedLiquidity: number;
+  let migrationParams: MigrationFixture['migrationParams'];
+  let migrationCalls: MigrationFixture['migrationCalls'];
 
   before('create fixture loader', async () => {
     // gas depends on deployed addresses, so start from a fresh chain regardless of earlier spec files
@@ -76,7 +43,8 @@ describe('V3Migrator', () => {
   });
 
   beforeEach('load fixture', async () => {
-    ({ factoryV2, factoryV3, token, wnative, nft, migrator } = await loadFixture(migratorFixture));
+    ({ factoryV2, factoryV3, token, wnative, nft, migrator, pair, expectedLiquidity, migrationParams, migrationCalls } =
+      await loadFixture(migrationFixture));
   });
 
   afterEach('ensure allowances are cleared', async () => {
@@ -105,24 +73,11 @@ describe('V3Migrator', () => {
   describe('#migrate', () => {
     let tokenLower: boolean;
 
-    const expectedLiquidity = 10000 - 1000;
-
     beforeEach(async () => {
       tokenLower = (await wnative.getAddress()) > (await token.getAddress());
     });
 
-    beforeEach('add V2 liquidity', async () => {
-      await factoryV2.createPair(await token.getAddress(), await wnative.getAddress());
-
-      const pairAddress = await factoryV2.getPair(await token.getAddress(), await wnative.getAddress());
-
-      pair = new ethers.Contract(pairAddress, PAIR_V2_ABI, wallet) as any as IUniswapV2Pair;
-
-      await token.transfer(pairAddress, 10000);
-      await wnative.transfer(pairAddress, 10000);
-
-      await pair.mint(wallet.address);
-
+    beforeEach('check V2 liquidity', async () => {
       expect(await pair.balanceOf(wallet.address)).to.be.eq(expectedLiquidity);
     });
 
@@ -147,26 +102,18 @@ describe('V3Migrator', () => {
       ).to.be.revertedWithoutReason();
     });
 
-    it('works once v3 pool is initialized', async () => {
-      const [token0, token1] = await sortedTokens(wnative, token);
-      await migrator.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
-
+    it('initializes the pool and migrates liquidity in one multicall', async () => {
       await pair.approve(migrator, expectedLiquidity);
-      await migrator.migrate({
-        pair: await pair.getAddress(),
-        liquidityToMigrate: expectedLiquidity,
-        percentageToMigrate: 100,
-        token0: tokenLower ? await token.getAddress() : await wnative.getAddress(),
-        token1: tokenLower ? await wnative.getAddress() : await token.getAddress(),
-        deployer: ZERO_ADDRESS,
-        tickLower: getMinTick(60),
-        tickUpper: getMaxTick(60),
-        amount0Min: 9000,
-        amount1Min: 9000,
-        recipient: wallet.address,
-        deadline: 1,
-        refundAsNative: false,
-      });
+      await migrator.multicall(await migrationCalls());
+      expect(await nft.ownerOf(1)).to.equal(wallet.address);
+      expect((await nft.positions(1)).liquidity).to.equal(expectedLiquidity);
+    });
+
+    it('works once v3 pool is initialized', async () => {
+      const params = await migrationParams();
+      await migrator.createAndInitializePoolIfNecessary(params.token0, params.token1, params.deployer, encodePriceSqrt(1, 1), '0x');
+      await pair.approve(migrator, expectedLiquidity);
+      await migrator.migrate(params);
 
       const position = await nft.positions(1);
       expect(position.liquidity).to.be.eq(9000);

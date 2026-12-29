@@ -36,7 +36,7 @@ contract V3Migrator is IV3Migrator, PeripheryImmutableState, PoolInitializer, Mu
         require(msg.sender == WNativeToken, 'Not WNativeToken');
     }
 
-    function migrate(MigrateParams calldata params) external override {
+    function migrate(MigrateParams calldata params) external override nonReentrant {
         require(params.percentageToMigrate > 0, 'Percentage too small');
         require(params.percentageToMigrate <= 100, 'Percentage too large');
 

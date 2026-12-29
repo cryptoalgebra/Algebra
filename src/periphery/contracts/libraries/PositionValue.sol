@@ -27,6 +27,7 @@ library PositionValue {
 
     /// @notice Returns the total amounts of token0 and token1, i.e. the sum of fees and principal
     /// that a given nonfungible position manager token is worth
+    /// @dev Reverts if the pool is locked.
     /// @param positionManager The Algebra NonfungiblePositionManager
     /// @param tokenId The tokenId of the token for which to get the total value
     /// @param sqrtRatioX96 The square root price X96 for which to calculate the principal amounts
@@ -66,6 +67,7 @@ library PositionValue {
     }
 
     /// @notice Calculates the total fees owed to the token owner
+    /// @dev Reverts if the pool is locked.
     /// @param positionManager The Algebra NonfungiblePositionManager
     /// @param tokenId The tokenId of the token for which to get the total fees owed
     /// @return amount0 The amount of fees owed in token0
@@ -167,7 +169,8 @@ library PositionValue {
         int24 bottomTick,
         int24 topTick
     ) private view returns (uint256 feeGrowthInside0X128, uint256 feeGrowthInside1X128) {
-        (, int24 currentTick, , , , ) = pool.globalState();
+        (, int24 currentTick, , , , bool unlocked) = pool.globalState();
+        if (!unlocked) revert IAlgebraPoolErrors.locked();
         (uint256 lowerOuterFeeGrowth0Token, uint256 lowerOuterFeeGrowth1Token) = _getOuterFeeGrowth(pool, bottomTick);
         (uint256 upperOuterFeeGrowth0Token, uint256 upperOuterFeeGrowth1Token) = _getOuterFeeGrowth(pool, topTick);
 

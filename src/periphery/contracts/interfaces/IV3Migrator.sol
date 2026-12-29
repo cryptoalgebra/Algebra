@@ -28,9 +28,10 @@ interface IV3Migrator is IMulticall, ISelfPermit, IPoolInitializer {
     }
 
     /// @notice Migrates liquidity to Algebra by burning v2 liquidity and minting a new position for Algebra
-    /// @dev Slippage protection is enforced via `amount{0,1}Min`, which should be a discount of the expected values of
-    /// the maximum amount of Algebra liquidity that the v2 liquidity can get. For the special case of migrating to an
-    /// out-of-range position, `amount{0,1}Min` may be set to 0, enforcing that the position remains out of range
+    /// @dev `amount0Min` and `amount1Min` set lower bounds on the token amounts used to mint the new position.
+    /// Set each minimum based on the expected amount after applying `percentageToMigrate` and your slippage tolerance.
+    /// A zero minimum allows any amount of that token, including zero. If the pool price moves into the selected
+    /// range before execution, the migration may use both tokens.
     /// @param params The params necessary to migrate v2 liquidity, encoded as `MigrateParams` in calldata
     function migrate(MigrateParams calldata params) external;
 }

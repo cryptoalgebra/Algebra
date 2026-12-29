@@ -379,6 +379,23 @@ describe('AlgebraCommunityVault', () => {
       await expect(vault.changeAlgebraFeeReceiver(other.address)).to.be.revertedWithoutReason();
     });
 
+    it('can propose a zero fee directly after accepting a nonzero fee', async () => {
+      await vault.proposeAlgebraFeeChange(ALGEBRA_FEE);
+      await vault.acceptAlgebraFeeChangeProposal(ALGEBRA_FEE);
+
+      await expect(vault.proposeAlgebraFeeChange(0)).to.emit(vault, 'AlgebraFeeProposal').withArgs(0);
+      expect(await vault.hasNewAlgebraFeeProposal()).to.eq(true);
+      expect(await vault.algebraFee()).to.eq(ALGEBRA_FEE);
+      await expect(vault.proposeAlgebraFeeChange(0)).to.be.revertedWithoutReason();
+
+      await vault.cancelAlgebraFeeChangeProposal();
+      await vault.proposeAlgebraFeeChange(0);
+      await expect(vault.acceptAlgebraFeeChangeProposal(0)).to.emit(vault, 'AlgebraFee').withArgs(0);
+      expect(await vault.algebraFee()).to.eq(0);
+      expect(await vault.hasNewAlgebraFeeProposal()).to.eq(false);
+      await expect(vault.proposeAlgebraFeeChange(0)).to.be.revertedWithoutReason();
+    });
+
     it('can propose new fee and cancel proposal', async () => {
       expect(await vault.proposedNewAlgebraFee()).to.be.eq(0);
       expect(await vault.hasNewAlgebraFeeProposal()).to.be.eq(false);

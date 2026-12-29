@@ -115,6 +115,17 @@ describe('PositionValue', async () => {
       sqrtRatioX96 = (await pool.globalState()).price;
     });
 
+    it('rejects fees and total while the pool is locked', async () => {
+      await expect(positionValue.valueWhileLocked(pool, nft, 1, sqrtRatioX96, true)).to.be.revertedWithCustomError(
+        pool,
+        'locked'
+      );
+      await expect(positionValue.valueWhileLocked(pool, nft, 1, sqrtRatioX96, false)).to.be.revertedWithCustomError(
+        pool,
+        'locked'
+      );
+    });
+
     it('returns the correct amount', async () => {
       const principal = await positionValue.principal(nft, 1, sqrtRatioX96);
       const fees = await positionValue.fees(nft, 1);
