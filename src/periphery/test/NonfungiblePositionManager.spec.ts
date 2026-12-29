@@ -12,7 +12,7 @@ import {
 } from '../typechain';
 import completeFixture from './shared/completeFixture';
 import { computePoolAddress } from './shared/computePoolAddress';
-import { FeeAmount, MaxUint128, TICK_SPACINGS, ZERO_ADDRESS } from './shared/constants';
+import { FeeAmount, MaxUint128, TICK_SPACINGS } from './shared/constants';
 import { encodePriceSqrt } from './shared/encodePriceSqrt';
 import { expect } from './shared/expect';
 import getPermitNFTSignature from './shared/getPermitNFTSignature';
@@ -73,7 +73,7 @@ describe('NonfungiblePositionManager', () => {
     nft.mint({
       token0: tokens[0].getAddress(),
       token1: tokens[1].getAddress(),
-      deployer: ZERO_ADDRESS,
+      poolNonce: 0,
       tickLower: TICK_SPACINGS[FeeAmount.MEDIUM],
       tickUpper: TICK_SPACINGS[FeeAmount.MEDIUM] * 2,
       recipient,
@@ -89,14 +89,14 @@ describe('NonfungiblePositionManager', () => {
     await nft.createAndInitializePoolIfNecessary(
       tokens[0].getAddress(),
       tokens[1].getAddress(),
-      ZERO_ADDRESS,
+      0,
       encodePriceSqrt(1, 1),
       '0x'
     );
     await nft.mint({
       token0: tokens[0].getAddress(),
       token1: tokens[1].getAddress(),
-      deployer: ZERO_ADDRESS,
+      poolNonce: 0,
       tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
       tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
       recipient: other.getAddress(),
@@ -124,6 +124,71 @@ describe('NonfungiblePositionManager', () => {
     expect(((await wallet.provider.getCode(nft)).length - 2) / 2).to.matchSnapshot();
   });
 
+  describe('multiple pools for the same pair', () => {
+    it('reverts a stale create-and-mint batch before it can mint into a different pool', async () => {
+      const [token0, token1] = await Promise.all(tokens.slice(0, 2).map(t => t.getAddress()));
+      for (const poolNonce of [0, 1]) {
+        const batch = [
+          nft.interface.encodeFunctionData('createAndInitializePool', [token0, token1, poolNonce, encodePriceSqrt(1, 1), '0x']),
+          nft.interface.encodeFunctionData('mint', [{
+            token0, token1, poolNonce, tickLower: -600, tickUpper: 600, recipient: wallet.address,
+            amount0Desired: 1000000, amount1Desired: 1000000, amount0Min: 0, amount1Min: 0, deadline: 1,
+          }]),
+        ];
+        await nft.multicall(batch);
+        expect((await nft.positions(poolNonce + 1)).poolNonce).to.eq(poolNonce);
+        await expect(nft.multicall(batch)).to.be.revertedWith('Unexpected pool nonce');
+        expect(await factory.poolCount(token0, token1)).to.eq(poolNonce + 1);
+        expect(await nft.balanceOf(wallet.address)).to.eq(poolNonce + 1);
+      }
+    });
+
+    it('isolates quotes, swaps and the entire NFT lifecycle for nonces 0, 1 and 2', async () => {
+      const [token0, token1] = await Promise.all(tokens.slice(0, 2).map(t => t.getAddress()));
+      const quoter = await (await ethers.getContractFactory('QuoterV2')).deploy(factory, wnative, await factory.poolDeployer());
+      const pools: string[] = [];
+      for (const poolNonce of [0, 1, 2]) {
+        await nft.createAndInitializePoolIfNecessary(token0, token1, poolNonce, encodePriceSqrt(1, 1), '0x');
+        const pool = await factory.poolByNonce(token0, token1, poolNonce);
+        expect(pool).to.eq(await factory.computePoolAddressByNonce(token0, token1, poolNonce));
+        pools.push(pool);
+        const amounts = (poolNonce + 1) * 1000000;
+        await nft.mint({
+          token0, token1, poolNonce, tickLower: -600, tickUpper: 600, recipient: wallet.address,
+          amount0Desired: amounts, amount1Desired: amounts, amount0Min: 0, amount1Min: 0, deadline: 1,
+        });
+        expect((await nft.positions(poolNonce + 1)).poolNonce).to.eq(poolNonce);
+      }
+      await tokens[0].approve(router, MaxUint256);
+      const balances = () => Promise.all(pools.map(p => tokens[0].balanceOf(p)));
+      for (const poolNonce of [2, 0, 1]) {
+        const before = await balances();
+        const outBefore = await tokens[1].balanceOf(wallet.address);
+        const quote = await quoter.quoteExactInputSingle.staticCall([token0, token1, poolNonce, 100000, 0]);
+        await router.exactInputSingle({
+          tokenIn: token0,
+          tokenOut: token1,
+          poolNonce,
+          recipient: wallet.address,
+          deadline: MaxUint256,
+          amountIn: 100000,
+          amountOutMinimum: 1,
+          limitSqrtPrice: 0,
+        });
+        expect((await tokens[1].balanceOf(wallet.address)) - outBefore).to.eq(quote.amountOut);
+        const after = await balances();
+        expect(after.map((v, i) => v - before[i])).to.deep.eq(pools.map((_, i) => i === poolNonce ? 100000n : 0n));
+      }
+      for (const tokenId of [2, 1, 3]) {
+        const { liquidity } = await nft.positions(tokenId);
+        await nft.decreaseLiquidity({ tokenId, liquidity, amount0Min: 0, amount1Min: 0, deadline: MaxUint256 });
+        await nft.collect({ tokenId, recipient: wallet.address, amount0Max: (1n << 128n) - 1n, amount1Max: (1n << 128n) - 1n });
+        await nft.burn(tokenId);
+      }
+      expect(await nft.balanceOf(wallet.address)).to.eq(0);
+    });
+  });
+
   describe('#createAndInitializePoolIfNecessary', () => {
     it('creates the pool at the expected address', async () => {
       if (!wallet.provider) throw new Error('No provider');
@@ -134,33 +199,25 @@ describe('NonfungiblePositionManager', () => {
       ]);
       const code = await wallet.provider.getCode(expectedAddress);
       expect(code).to.eq('0x');
-      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], 0, encodePriceSqrt(1, 1), '0x');
       const codeAfter = await wallet.provider.getCode(expectedAddress);
       expect(codeAfter).to.not.eq('0x');
     });
 
     it('is payable', async () => {
-      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x', { value: 1 });
+      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], 0, encodePriceSqrt(1, 1), '0x', { value: 1 });
     });
 
     it('fails if tokens are not sorted', async () => {
       await expect(
-        nft.createAndInitializePoolIfNecessary(tokens[1], tokens[0], ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x')
+        nft.createAndInitializePoolIfNecessary(tokens[1], tokens[0], 0, encodePriceSqrt(1, 1), '0x')
       ).to.be.revertedWith('Invalid order of tokens');
     });
 
-    it('does not create a missing custom pool', async () => {
-      expect(
-        await nft.createAndInitializePoolIfNecessary.staticCall(
-          tokens[0],
-          tokens[1],
-          other.address,
-          encodePriceSqrt(1, 1),
-          '0x'
-        )
-      ).to.eq(ZeroAddress);
-      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], other.address, encodePriceSqrt(1, 1), '0x');
-      expect(await factory.customPoolByPair(other.address, tokens[0], tokens[1])).to.eq(ZeroAddress);
+    it('rejects gaps in pool nonces', async () => {
+      await expect(nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], 2, encodePriceSqrt(1, 1), '0x'))
+        .to.be.revertedWith('Unexpected pool nonce');
+      expect(await factory.poolCount(tokens[0], tokens[1])).to.eq(0);
     });
 
     it('works if pool is created but not initialized', async () => {
@@ -173,7 +230,7 @@ describe('NonfungiblePositionManager', () => {
       await factory.createPool(tokens[0], tokens[1], '0x');
       const code = await wallet.provider.getCode(expectedAddress);
       expect(code).to.not.eq('0x');
-      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], ZERO_ADDRESS, encodePriceSqrt(2, 1), '0x');
+      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], 0, encodePriceSqrt(2, 1), '0x');
     });
 
     it('works if pool is created and initialized', async () => {
@@ -189,7 +246,9 @@ describe('NonfungiblePositionManager', () => {
       if (!wallet.provider) throw new Error('No provider');
       const code = await wallet.provider.getCode(expectedAddress);
       expect(code).to.not.eq('0x');
-      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], ZERO_ADDRESS, encodePriceSqrt(4, 1), '0x');
+      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], 0, encodePriceSqrt(4, 1), '0x');
+      expect((await pool.globalState()).price).to.eq(encodePriceSqrt(3, 1));
+      expect(await factory.poolCount(tokens[0], tokens[1])).to.eq(1);
     });
 
     it('could theoretically use eth via multicall', async () => {
@@ -197,25 +256,25 @@ describe('NonfungiblePositionManager', () => {
 
       const createAndInitializePoolIfNecessaryData = nft.interface.encodeFunctionData(
         'createAndInitializePoolIfNecessary',
-        [await token0.getAddress(), await token1.getAddress(), ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x']
+        [await token0.getAddress(), await token1.getAddress(), 0, encodePriceSqrt(1, 1), '0x']
       );
 
       await nft.multicall([createAndInitializePoolIfNecessaryData], { value: expandTo18Decimals(1) });
     });
 
     it('gas [ @skip-on-coverage ]', async () => {
-      await snapshotGasCost(nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x'));
+      await snapshotGasCost(nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], 0, encodePriceSqrt(1, 1), '0x'));
     });
   });
 
   describe('#mint', () => {
     it('fails if slippage is too high', async () => {
-      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], 0, encodePriceSqrt(1, 1), '0x');
       await expect(
         nft.mint({
           token0: tokens[0],
           token1: tokens[1],
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           recipient: other.address,
@@ -233,7 +292,7 @@ describe('NonfungiblePositionManager', () => {
         nft.mint({
           token0: tokens[0],
           token1: tokens[1],
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           amount0Desired: 100,
@@ -247,13 +306,13 @@ describe('NonfungiblePositionManager', () => {
     });
 
     it('fails if cannot transfer', async () => {
-      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], 0, encodePriceSqrt(1, 1), '0x');
       await tokens[0].approve(nft, 0);
       await expect(
         nft.mint({
           token0: tokens[0],
           token1: tokens[1],
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           amount0Desired: 100,
@@ -267,13 +326,13 @@ describe('NonfungiblePositionManager', () => {
     });
 
     it('fails if deadline passed', async () => {
-      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], 0, encodePriceSqrt(1, 1), '0x');
       await nft.setTime(2);
       await expect(
         nft.mint({
           token0: tokens[0],
           token1: tokens[1],
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           amount0Desired: 100,
@@ -290,14 +349,14 @@ describe('NonfungiblePositionManager', () => {
       await nft.createAndInitializePoolIfNecessary(
         tokens[0].getAddress(),
         tokens[1].getAddress(),
-        ZERO_ADDRESS,
+        0,
         encodePriceSqrt(1, 1), 
         '0x'
       );
       await nft.mint({
         token0: tokens[0].getAddress(),
         token1: tokens[1].getAddress(),
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         recipient: other.getAddress(),
@@ -340,8 +399,8 @@ describe('NonfungiblePositionManager', () => {
       const createAndInitializeData = nft.interface.encodeFunctionData('createAndInitializePoolIfNecessary', [
         await token0.getAddress(),
         await token1.getAddress(),
-        ZERO_ADDRESS,
-        encodePriceSqrt(1, 1), 
+        0,
+        encodePriceSqrt(1, 1),
         '0x'
       ]);
 
@@ -349,7 +408,7 @@ describe('NonfungiblePositionManager', () => {
         {
           token0: await token0.getAddress(),
           token1: await token1.getAddress(),
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           recipient: other.address,
@@ -379,7 +438,7 @@ describe('NonfungiblePositionManager', () => {
       await nft.createAndInitializePoolIfNecessary(
         tokens[0].getAddress(),
         tokens[1].getAddress(),
-        ZERO_ADDRESS,
+        0,
         encodePriceSqrt(1, 1),
         '0x'
       );
@@ -399,7 +458,7 @@ describe('NonfungiblePositionManager', () => {
       await nft.createAndInitializePoolIfNecessary(
         tokens[0].getAddress(),
         tokens[1].getAddress(),
-        ZERO_ADDRESS,
+        0,
         encodePriceSqrt(1, 1), 
         '0x'
       );
@@ -408,7 +467,7 @@ describe('NonfungiblePositionManager', () => {
         nft.mint({
           token0: tokens[0].getAddress(),
           token1: tokens[1].getAddress(),
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           recipient: wallet.address,
@@ -423,7 +482,7 @@ describe('NonfungiblePositionManager', () => {
 
     it('gas first mint for pool using eth with zero refund [ @skip-on-coverage ]', async () => {
       const [token0, token1] = await sortedTokens(wnative, tokens[0]);
-      await nft.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+      await nft.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(1, 1), '0x');
 
       await snapshotGasCost(
         nft.multicall(
@@ -432,7 +491,7 @@ describe('NonfungiblePositionManager', () => {
               {
                 token0: await token0.getAddress(),
                 token1: await token1.getAddress(),
-                deployer: ZERO_ADDRESS,
+                poolNonce: 0,
                 tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
                 tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
                 recipient: wallet.address,
@@ -452,7 +511,7 @@ describe('NonfungiblePositionManager', () => {
 
     it('gas first mint for pool using eth with non-zero refund [ @skip-on-coverage ]', async () => {
       const [token0, token1] = await sortedTokens(wnative, tokens[0]);
-      await nft.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+      await nft.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(1, 1), '0x');
 
       await snapshotGasCost(
         nft.multicall(
@@ -461,7 +520,7 @@ describe('NonfungiblePositionManager', () => {
               {
                 token0: await token0.getAddress(),
                 token1: await token1.getAddress(),
-                deployer: ZERO_ADDRESS,
+                poolNonce: 0,
                 tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
                 tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
                 recipient: wallet.address,
@@ -480,12 +539,12 @@ describe('NonfungiblePositionManager', () => {
     });
 
     it('gas mint on same ticks [ @skip-on-coverage ]', async () => {
-      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+      await nft.createAndInitializePoolIfNecessary(tokens[0], tokens[1], 0, encodePriceSqrt(1, 1), '0x');
 
       await nft.mint({
         token0: await tokens[0].getAddress(),
         token1: await tokens[1].getAddress(),
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         recipient: other.getAddress(),
@@ -500,7 +559,7 @@ describe('NonfungiblePositionManager', () => {
         nft.mint({
           token0: await tokens[0].getAddress(),
           token1: await tokens[1].getAddress(),
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           recipient: wallet.address,
@@ -517,7 +576,7 @@ describe('NonfungiblePositionManager', () => {
       await nft.createAndInitializePoolIfNecessary(
         tokens[0].getAddress(),
         tokens[1].getAddress(),
-        ZERO_ADDRESS,
+        0,
         encodePriceSqrt(1, 1), 
         '0x'
       );
@@ -525,7 +584,7 @@ describe('NonfungiblePositionManager', () => {
       await nft.mint({
         token0: tokens[0].getAddress(),
         token1: tokens[1].getAddress(),
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         recipient: other.getAddress(),
@@ -540,7 +599,7 @@ describe('NonfungiblePositionManager', () => {
         nft.mint({
           token0: tokens[0].getAddress(),
           token1: tokens[1].getAddress(),
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]) + TICK_SPACINGS[FeeAmount.MEDIUM],
           tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]) - TICK_SPACINGS[FeeAmount.MEDIUM],
           recipient: wallet.address,
@@ -650,13 +709,13 @@ describe('NonfungiblePositionManager', () => {
 
       const tokenId = 1;
 
-      await nft.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+      await nft.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(1, 1), '0x');
 
       const mintData = nft.interface.encodeFunctionData('mint', [
         {
           token0: await token0.getAddress(),
           token1: await token1.getAddress(),
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           recipient: other.address,
@@ -786,7 +845,7 @@ describe('NonfungiblePositionManager', () => {
       await nft.mint({
         token0: tokens[0].getAddress(),
         token1: tokens[1].getAddress(),
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         recipient: other.getAddress(),
@@ -857,7 +916,7 @@ describe('NonfungiblePositionManager', () => {
       await nft.mint({
         token0: t0,
         token1: t1,
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         recipient: other.address,
@@ -872,7 +931,7 @@ describe('NonfungiblePositionManager', () => {
       await router.exactInputSingle({
         tokenIn: t1,
         tokenOut: t0,
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         limitSqrtPrice: encodePriceSqrt(102, 100),
         amountOutMinimum: 0,
         deadline: 2n ** 32n,
@@ -883,7 +942,7 @@ describe('NonfungiblePositionManager', () => {
       await router.exactInputSingle({
         tokenIn: t0,
         tokenOut: t1,
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         limitSqrtPrice: encodePriceSqrt(98, 100),
         amountOutMinimum: 0,
         deadline: 2n ** 32n,
@@ -1119,7 +1178,7 @@ describe('NonfungiblePositionManager', () => {
       await nft.connect(other).approve(wallet.address, tokenId);
       expect(await nft.isApprovedOrOwner(wallet.address, tokenId)).to.eq(true);
 
-      await nft.connect(other).approve(ZERO_ADDRESS, tokenId);
+      await nft.connect(other).approve(ZeroAddress, tokenId);
       expect(await nft.isApprovedOrOwner(wallet.address, tokenId)).to.eq(false);
       await nft.connect(other).setApprovalForAll(wallet.address, true);
       expect(await nft.isApprovedOrOwner(wallet.address, tokenId)).to.eq(true);
@@ -1222,7 +1281,7 @@ describe('NonfungiblePositionManager', () => {
         await nft.createAndInitializePoolIfNecessary(
           tokens[0].getAddress(),
           tokens[1].getAddress(),
-          ZERO_ADDRESS,
+          0,
           encodePriceSqrt(1, 1), 
           '0x'
         );
@@ -1230,7 +1289,7 @@ describe('NonfungiblePositionManager', () => {
         await nft.mint({
           token0: tokens[0].getAddress(),
           token1: tokens[1].getAddress(),
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
           recipient: testPositionNFTOwner.getAddress(),
@@ -1334,7 +1393,7 @@ describe('NonfungiblePositionManager', () => {
         .to.emit(pool, 'Collect')
         .withArgs(await nft.getAddress(), wallet.address, bottomTick, topTick, 99, 99);
       // the last action burns the position token
-      await expect(tx).to.emit(nft, 'Transfer').withArgs(other.address, ZERO_ADDRESS, tokenId);
+      await expect(tx).to.emit(nft, 'Transfer').withArgs(other.address, ZeroAddress, tokenId);
     });
 
     it('gas [ @skip-on-coverage ]', async () => {
@@ -1376,7 +1435,7 @@ describe('NonfungiblePositionManager', () => {
       await nft.createAndInitializePoolIfNecessary(
         tokens[0].getAddress(),
         tokens[1].getAddress(),
-        ZERO_ADDRESS,
+        0,
         encodePriceSqrt(1, 1), 
         '0x'
       );
@@ -1384,7 +1443,7 @@ describe('NonfungiblePositionManager', () => {
       await nft.mint({
         token0: tokens[0].getAddress(),
         token1: tokens[1].getAddress(),
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         amount0Desired: 100,
@@ -1398,7 +1457,7 @@ describe('NonfungiblePositionManager', () => {
       await nft.mint({
         token0: tokens[0].getAddress(),
         token1: tokens[1].getAddress(),
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
         amount0Desired: 300,
@@ -1412,7 +1471,7 @@ describe('NonfungiblePositionManager', () => {
 
     it('splits fees by the liquidity active before and after a partial withdrawal in the same range', async () => {
       const pool = await factory.poolByPair(tokens[0], tokens[1]);
-      const path = encodePath([await tokens[0].getAddress(), ZERO_ADDRESS, await tokens[1].getAddress()]);
+      const path = encodePath([await tokens[0].getAddress(), 0n, await tokens[1].getAddress()]);
       const swap = (amountIn: number) => router.exactInput({ recipient: wallet.address, deadline: 1, path, amountIn, amountOutMinimum: 0 });
       await tokens[0].approve(router, 1_200_000);
 
@@ -1440,7 +1499,7 @@ describe('NonfungiblePositionManager', () => {
         await router.exactInput({
           recipient: wallet.address,
           deadline: 1,
-          path: encodePath([await tokens[0].getAddress(), ZERO_ADDRESS, await tokens[1].getAddress()]),
+          path: encodePath([await tokens[0].getAddress(), 0n, await tokens[1].getAddress()]),
           amountIn: swapAmount,
           amountOutMinimum: 0,
         });

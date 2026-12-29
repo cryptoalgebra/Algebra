@@ -13,13 +13,6 @@ async function main() {
         });
 
     await hre.run("verify:verify", {
-        address: deploysData.entryPoint,
-        constructorArguments: [
-            deploysData.factory
-        ],
-        });
-
-    await hre.run("verify:verify", {
         address: deploysData.quoter,
         constructorArguments: [
             deploysData.factory,

@@ -7,41 +7,40 @@ An interface for a contract that is capable of deploying Algebra plugins
 
 
 
-*Developer note: Such a factory can be used for automatic plugin creation for new pools.
-Also a factory be used as an entry point for custom (additional) pools creation*
+*Developer note: Such a factory can be used for automatic plugin creation for new pools.*
 
 
 ## Functions
 ### beforeCreatePoolHook
 
 ```solidity
-function beforeCreatePoolHook(address pool, address creator, address deployer, address token0, address token1, bytes data) external returns (address)
+function beforeCreatePoolHook(address pool, address creator, uint160 poolNonce, address token0, address token1, bytes data) external returns (address plugin)
 ```
-**Selector**: `0x1d0338d9`
+**Selector**: `0xb660c46f`
 
-Deploys new plugin contract for pool
+Deploys a plugin before the pool is created
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| pool | address | The address of the new pool |
-| creator | address | The address that initiated the pool creation |
-| deployer | address | The address of new plugin deployer contract (0 if not used) |
-| token0 | address | First token of the pool |
-| token1 | address | Second token of the pool |
-| data | bytes |  |
+| pool | address | The predicted address of the new pool |
+| creator | address | The caller of AlgebraFactory.createPool |
+| poolNonce | uint160 | The zero-based nonce assigned by the factory for this token pair |
+| token0 | address | The first token in address order |
+| token1 | address | The second token in address order |
+| data | bytes | Data for plugin creation |
 
 **Returns:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| [0] | address | New plugin address |
+| plugin | address | The address of the new plugin |
 
 ### afterCreatePoolHook
 
 ```solidity
-function afterCreatePoolHook(address plugin, address pool, address deployer) external
+function afterCreatePoolHook(address plugin, address pool, uint160 poolNonce) external
 ```
-**Selector**: `0x8d5ef8d1`
+**Selector**: `0x58952929`
 
 Called after the pool is created
 
@@ -49,5 +48,5 @@ Called after the pool is created
 | ---- | ---- | ----------- |
 | plugin | address | The plugin address |
 | pool | address | The address of the new pool |
-| deployer | address | The address of new plugin deployer contract (0 if not used) |
+| poolNonce | uint160 | The zero-based nonce assigned by the factory for this token pair |
 

@@ -71,7 +71,7 @@ describe('NoOpPlugin', () => {
   it('can be deployed only by the Algebra factory', async () => {
     const { pluginFactory, pool, token2 } = await loadFixture(fixture);
     await expect(
-      pluginFactory.beforeCreatePoolHook(pool, pool, pool, token2, token2, '0x'),
+      pluginFactory.beforeCreatePoolHook(pool, pool, 0, token2, token2, '0x'),
     ).to.be.revertedWithCustomError(pluginFactory, 'onlyAlgebraFactory');
   });
 

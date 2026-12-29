@@ -142,7 +142,7 @@ contract FarmingCenter is IFarmingCenter, IPositionFollower, Multicall {
     require(virtualPool != address(0), 'Zero address as virtual pool');
     pool = IAlgebraPool(plugin.getPool());
     require(
-      address(pool) == PoolAddress.computeAddress(algebraPoolDeployer, PoolAddress.PoolKey(address(0), pool.token0(), pool.token1())),
+      address(pool) == PoolAddress.computeAddress(algebraPoolDeployer, PoolAddress.PoolKey(pool.poolNonce(), pool.token0(), pool.token1())),
       'Invalid pool'
     );
   }

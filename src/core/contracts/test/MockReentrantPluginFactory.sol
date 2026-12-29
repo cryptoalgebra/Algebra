@@ -6,10 +6,10 @@ import '../interfaces/IAlgebraFactory.sol';
 
 /// @dev Default plugin factory that reenters createPool from its hook
 contract MockReentrantPluginFactory is IAlgebraPluginFactory {
-  function beforeCreatePoolHook(address, address, address, address token0, address token1, bytes calldata) external override returns (address) {
+  function beforeCreatePoolHook(address, address, uint160, address token0, address token1, bytes calldata) external override returns (address) {
     IAlgebraFactory(msg.sender).createPool(token0, token1, '');
     return address(0);
   }
 
-  function afterCreatePoolHook(address, address, address) external override {}
+  function afterCreatePoolHook(address, address, uint160) external override {}
 }

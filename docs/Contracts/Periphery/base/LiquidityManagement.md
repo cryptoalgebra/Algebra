@@ -32,7 +32,7 @@ struct MintCallbackData {
 struct AddLiquidityParams {
   address token0;
   address token1;
-  address deployer;
+  uint160 poolNonce;
   address recipient;
   int24 tickLower;
   int24 tickUpper;

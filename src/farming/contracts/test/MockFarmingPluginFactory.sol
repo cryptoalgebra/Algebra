@@ -21,19 +21,19 @@ contract MockFarmingPluginFactory is IAlgebraPluginFactory {
     algebraFactory = _algebraFactory;
   }
 
-  function beforeCreatePoolHook(address pool, address, address, address, address, bytes calldata) external override returns (address) {
+  function beforeCreatePoolHook(address pool, address, uint160, address, address, bytes calldata) external override returns (address) {
     require(msg.sender == algebraFactory, 'Only factory');
     return _createPlugin(pool);
   }
 
-  function afterCreatePoolHook(address, address, address) external view override {
+  function afterCreatePoolHook(address, address, uint160) external view override {
     require(msg.sender == algebraFactory, 'Only factory');
   }
 
-  function createPluginForExistingPool(address token0, address token1) external returns (address) {
+  function createPluginForExistingPool(address token0, address token1, uint160 poolNonce) external returns (address) {
     IAlgebraFactory factory = IAlgebraFactory(algebraFactory);
     require(factory.hasRoleOrOwner(factory.POOLS_ADMINISTRATOR_ROLE(), msg.sender), 'Not admin');
-    address pool = factory.poolByPair(token0, token1);
+    address pool = factory.poolByNonce(token0, token1, poolNonce);
     require(pool != address(0), 'Pool not exist');
     return _createPlugin(pool);
   }

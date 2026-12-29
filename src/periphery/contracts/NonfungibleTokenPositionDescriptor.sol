@@ -71,7 +71,7 @@ contract NonfungibleTokenPositionDescriptor is INonfungibleTokenPositionDescript
             ,
             address token0,
             address token1,
-            address deployer,
+            uint160 poolNonce,
             int24 tickLower,
             int24 tickUpper,
             ,
@@ -84,7 +84,7 @@ contract NonfungibleTokenPositionDescriptor is INonfungibleTokenPositionDescript
         IAlgebraPool pool = IAlgebraPool(
             PoolAddress.computeAddress(
                 positionManager.poolDeployer(),
-                PoolAddress.PoolKey({deployer: deployer, token0: token0, token1: token1})
+                PoolAddress.PoolKey({poolNonce: poolNonce, token0: token0, token1: token1})
             )
         );
 

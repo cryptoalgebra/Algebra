@@ -2,15 +2,15 @@ import { MaxUint256, Contract, ContractTransactionResponse, Wallet, ZeroAddress 
 import { ethers } from 'hardhat';
 import { loadFixture, reset } from '@nomicfoundation/hardhat-network-helpers';
 import { IWNativeToken, MockTimeNonfungiblePositionManager, MockTimeSwapRouter, TestERC20 } from '../typechain';
-import completeFixture from './shared/completeFixture';
-import { FeeAmount, TICK_SPACINGS, ZERO_ADDRESS } from './shared/constants';
+import completeFixture, { TwoHopPath } from './shared/completeFixture';
+import { FeeAmount, TICK_SPACINGS } from './shared/constants';
 import snapshotGasCost from './shared/snapshotGasCost';
 import { encodePriceSqrt } from './shared/encodePriceSqrt';
 import { expandTo18Decimals } from './shared/expandTo18Decimals';
 import { expect } from './shared/expect';
 import { encodePath } from './shared/path';
-import { getMaxTick, getMinTick } from './shared/ticks';
-import { computePoolAddress, computeCustomPoolAddress } from './shared/computePoolAddress';
+import { createPool } from './shared/quoter';
+import { computePoolAddress, computePoolAddressByNonce } from './shared/computePoolAddress';
 
 type TestERC20WithAddress = TestERC20 & { address: string };
 
@@ -24,7 +24,7 @@ describe('SwapRouter', function () {
   let router: MockTimeSwapRouter;
   let nft: MockTimeNonfungiblePositionManager;
   let tokens: [TestERC20WithAddress, TestERC20WithAddress, TestERC20WithAddress];
-  let path: [string, string, string, string, string];
+  let path: TwoHopPath;
 
   let getBalances: (who: string | MockTimeSwapRouter) => Promise<{
     wnative: bigint;
@@ -35,45 +35,15 @@ describe('SwapRouter', function () {
 
   const liquidity = 1000000;
 
-  async function createPool(
-    _nft: MockTimeNonfungiblePositionManager,
-    _wallet: Wallet,
-    tokenAddressA: string,
-    tokenAddressB: string,
-    deployer: string
-  ) {
-    if (tokenAddressA.toLowerCase() > tokenAddressB.toLowerCase())
-      [tokenAddressA, tokenAddressB] = [tokenAddressB, tokenAddressA];
-
-    await _nft.createAndInitializePoolIfNecessary(tokenAddressA, tokenAddressB, deployer, encodePriceSqrt(1, 1), '0x');
-
-    const liquidityParams = {
-      token0: tokenAddressA,
-      token1: tokenAddressB,
-      deployer: deployer,
-      fee: FeeAmount.MEDIUM,
-      tickLower: getMinTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
-      tickUpper: getMaxTick(TICK_SPACINGS[FeeAmount.MEDIUM]),
-      recipient: _wallet.address,
-      amount0Desired: 1000000,
-      amount1Desired: 1000000,
-      amount0Min: 0,
-      amount1Min: 0,
-      deadline: 1,
-    };
-
-    return _nft.mint(liquidityParams);
-  }
-
   const swapRouterFixture: () => Promise<{
     wnative: IWNativeToken;
     factory: Contract;
     router: MockTimeSwapRouter;
     nft: MockTimeNonfungiblePositionManager;
     tokens: [TestERC20WithAddress, TestERC20WithAddress, TestERC20WithAddress];
-    path: [string, string, string, string, string];
+    path: TwoHopPath;
   }> = async () => {
-    const { wnative, factory, router, tokens, customPoolDeployer, path, nft } = await loadFixture(completeFixture);
+    const { wnative, factory, router, tokens, path, nft } = await loadFixture(completeFixture);
     let _tokens = tokens as [TestERC20WithAddress, TestERC20WithAddress, TestERC20WithAddress];
 
     // approve & fund wallets
@@ -85,10 +55,10 @@ describe('SwapRouter', function () {
       token.address = await token.getAddress();
     }
 
-    await createPool(nft, wallet, _tokens[0].address, _tokens[1].address, ZERO_ADDRESS);
+    await createPool(nft, wallet, _tokens[0].address, _tokens[1].address, 0n);
 
-    await customPoolDeployer.createCustomPool(customPoolDeployer, wallet.address, _tokens[1].getAddress(), _tokens[2].getAddress(), '0x');
-    await createPool(nft, wallet, _tokens[1].address, _tokens[2].address, await customPoolDeployer.getAddress());
+    await factory.createPool(path[2], path[4], '0x');
+    await createPool(nft, wallet, _tokens[1].address, _tokens[2].address, path[3]);
     
     return {
       wnative,
@@ -103,7 +73,7 @@ describe('SwapRouter', function () {
   async function createPoolWNativeToken(tokenAddress: string) {
     await wnative.deposit({ value: liquidity });
     await wnative.approve(nft, MaxUint256);
-    return createPool(nft, wallet, await wnative.getAddress(), tokenAddress, ZERO_ADDRESS);
+    return createPool(nft, wallet, await wnative.getAddress(), tokenAddress, 0n);
   }
 
   before('create fixture loader', async () => {
@@ -165,7 +135,7 @@ describe('SwapRouter', function () {
         router.exactInputSingle({
           tokenIn: tokens[0].address,
           tokenOut: tokens[1].address,
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           limitSqrtPrice: 0,
           amountOutMinimum: 0,
           deadline: 1,
@@ -177,7 +147,7 @@ describe('SwapRouter', function () {
 
     describe('#exactInput', () => {
       async function exactInput(
-        _tokens: string[],
+        _tokens: (string | bigint)[],
         amountIn: number = 3,
         amountOutMinimum: number = 1,
         setTime: number = 1
@@ -320,12 +290,12 @@ describe('SwapRouter', function () {
             .to.emit(tokens[1], 'Transfer')
             .withArgs(
               await router.getAddress(),
-              computeCustomPoolAddress(await factory.poolDeployer(), [path[2], path[3], path[4]]),
+              computePoolAddressByNonce(await factory.poolDeployer(), [path[2], path[3], path[4]]),
               3
             )
             .to.emit(tokens[2], 'Transfer')
             .withArgs(
-              computeCustomPoolAddress(await factory.poolDeployer(), [path[2], path[3], path[4]]),
+              computePoolAddressByNonce(await factory.poolDeployer(), [path[2], path[3], path[4]]),
               trader.address,
               1
             );
@@ -345,7 +315,7 @@ describe('SwapRouter', function () {
             const poolBefore = await getBalances(pool);
             const traderBefore = await getBalances(trader.address);
 
-            await expect(exactInput([await wnative.getAddress(), ZERO_ADDRESS, tokens[0].address]))
+            await expect(exactInput([await wnative.getAddress(), 0n, tokens[0].address]))
               .to.emit(wnative, 'Deposit')
               .withArgs(await router.getAddress(), 3);
 
@@ -361,7 +331,7 @@ describe('SwapRouter', function () {
           it('WNativeToken -> 0 -> 1', async () => {
             const traderBefore = await getBalances(trader.address);
 
-            await expect(exactInput([await wnative.getAddress(), ZERO_ADDRESS, tokens[0].address, ZERO_ADDRESS, tokens[1].address], 5))
+            await expect(exactInput([await wnative.getAddress(), 0n, tokens[0].address, 0n, tokens[1].address], 5))
               .to.emit(wnative, 'Deposit')
               .withArgs(await router.getAddress(), 5);
 
@@ -386,7 +356,7 @@ describe('SwapRouter', function () {
             const poolBefore = await getBalances(pool);
             const traderBefore = await getBalances(trader.address);
 
-            await expect(exactInput([tokens[0].address, ZERO_ADDRESS, await wnative.getAddress()]))
+            await expect(exactInput([tokens[0].address, 0n, await wnative.getAddress()]))
               .to.emit(wnative, 'Withdrawal')
               .withArgs(await router.getAddress(), 1);
 
@@ -403,7 +373,7 @@ describe('SwapRouter', function () {
             // get balances before
             const traderBefore = await getBalances(trader.address);
 
-            await expect(exactInput([tokens[0].address, ZERO_ADDRESS, tokens[1].address, ZERO_ADDRESS, await wnative.getAddress()], 5))
+            await expect(exactInput([tokens[0].address, 0n, tokens[1].address, 0n, await wnative.getAddress()], 5))
               .to.emit(wnative, 'Withdrawal')
               .withArgs(await router.getAddress(), 1);
 
@@ -420,7 +390,7 @@ describe('SwapRouter', function () {
       async function exactInputSingle(
         tokenIn: string,
         tokenOut: string,
-        deployer: string,
+        poolNonce: bigint,
         amountIn: number = 3,
         amountOutMinimum: number = 1,
         limitSqrtPrice?: bigint,
@@ -434,8 +404,7 @@ describe('SwapRouter', function () {
         const params = {
           tokenIn,
           tokenOut,
-          deployer: deployer,
-          fee: FeeAmount.MEDIUM,
+          poolNonce,
           limitSqrtPrice:
             limitSqrtPrice ?? tokenIn.toLowerCase() < tokenOut.toLowerCase()
               ? BigInt('4295128740')
@@ -466,7 +435,7 @@ describe('SwapRouter', function () {
       }
 
       it('reverts if deadline passed', async () => {
-        await expect(exactInputSingle(tokens[0].address, tokens[1].address, ZERO_ADDRESS, 3, 1, undefined, 2)).to.be.revertedWith(
+        await expect(exactInputSingle(tokens[0].address, tokens[1].address, 0n, 3, 1, undefined, 2)).to.be.revertedWith(
           'Transaction too old'
         );
       });
@@ -478,7 +447,7 @@ describe('SwapRouter', function () {
         const poolBefore = await getBalances(pool);
         const traderBefore = await getBalances(trader.address);
 
-        await exactInputSingle(tokens[0].address, tokens[1].address, ZERO_ADDRESS);
+        await exactInputSingle(tokens[0].address, tokens[1].address, 0n);
 
         // get balances after
         const poolAfter = await getBalances(pool);
@@ -497,7 +466,7 @@ describe('SwapRouter', function () {
         const poolBefore = await getBalances(pool);
         const traderBefore = await getBalances(trader.address);
 
-        await exactInputSingle(tokens[1].address, tokens[0].address, ZERO_ADDRESS);
+        await exactInputSingle(tokens[1].address, tokens[0].address, 0n);
 
         // get balances after
         const poolAfter = await getBalances(pool);
@@ -510,7 +479,7 @@ describe('SwapRouter', function () {
       });
 
       it('gas cost [ @skip-on-coverage ]', async () => {
-        await snapshotGasCost(exactInputSingle(tokens[1].address, tokens[0].address, ZERO_ADDRESS))
+        await snapshotGasCost(exactInputSingle(tokens[1].address, tokens[0].address, 0n))
       });
 
       describe('Native input', () => {
@@ -526,7 +495,7 @@ describe('SwapRouter', function () {
             const poolBefore = await getBalances(pool);
             const traderBefore = await getBalances(trader.address);
 
-            await expect(exactInputSingle(await wnative.getAddress(), tokens[0].address, ZERO_ADDRESS))
+            await expect(exactInputSingle(await wnative.getAddress(), tokens[0].address, 0n))
               .to.emit(wnative, 'Deposit')
               .withArgs(await router.getAddress(), 3);
 
@@ -555,7 +524,7 @@ describe('SwapRouter', function () {
             const poolBefore = await getBalances(pool);
             const traderBefore = await getBalances(trader.address);
 
-            await expect(exactInputSingle(tokens[0].address, await wnative.getAddress(), ZERO_ADDRESS))
+            await expect(exactInputSingle(tokens[0].address, await wnative.getAddress(), 0n))
               .to.emit(wnative, 'Withdrawal')
               .withArgs(await router.getAddress(), 1);
 
@@ -575,7 +544,7 @@ describe('SwapRouter', function () {
       async function exactInputSingleSupportingFeeOnTransferTokens(
         tokenIn: string,
         tokenOut: string,
-        deployer: string,
+        poolNonce: bigint,
         amountIn: number = 300000,
         amountOutMinimum: number = 100000,
         limitSqrtPrice?: bigint,
@@ -589,7 +558,7 @@ describe('SwapRouter', function () {
         const params = {
           tokenIn,
           tokenOut,
-          deployer: deployer,
+          poolNonce,
           limitSqrtPrice:
             limitSqrtPrice ?? tokenIn.toLowerCase() < tokenOut.toLowerCase()
               ? BigInt('4295128740')
@@ -626,9 +595,9 @@ describe('SwapRouter', function () {
       });
 
       it('reverts if deadline passed', async () => {
-        // await exactInputSingleSupportingFeeOnTransferTokens(tokens[0].address, tokens[1].address, ZERO_ADDRESS, 3, 1, undefined, 2)
+        // await exactInputSingleSupportingFeeOnTransferTokens(tokens[0].address, tokens[1].address, 0n, 3, 1, undefined, 2)
         await expect(
-          exactInputSingleSupportingFeeOnTransferTokens(tokens[0].address, tokens[1].address, ZERO_ADDRESS, 3, 1, undefined, 2)
+          exactInputSingleSupportingFeeOnTransferTokens(tokens[0].address, tokens[1].address, 0n, 3, 1, undefined, 2)
         ).to.be.revertedWith('Transaction too old');
       });
 
@@ -639,7 +608,7 @@ describe('SwapRouter', function () {
         const poolBefore = await getBalances(pool);
         const traderBefore = await getBalances(trader.address);
 
-        await exactInputSingleSupportingFeeOnTransferTokens(tokens[0].address, tokens[1].address, ZERO_ADDRESS);
+        await exactInputSingleSupportingFeeOnTransferTokens(tokens[0].address, tokens[1].address, 0n);
 
         // get balances after
         const poolAfter = await getBalances(pool);
@@ -658,7 +627,7 @@ describe('SwapRouter', function () {
         const poolBefore = await getBalances(pool);
         const traderBefore = await getBalances(trader.address);
 
-        await exactInputSingleSupportingFeeOnTransferTokens(tokens[1].address, tokens[0].address, ZERO_ADDRESS);
+        await exactInputSingleSupportingFeeOnTransferTokens(tokens[1].address, tokens[0].address, 0n);
 
         // get balances after
         const poolAfter = await getBalances(pool);
@@ -671,7 +640,7 @@ describe('SwapRouter', function () {
       });
 
       it('gas cost [ @skip-on-coverage ]', async () => {
-        await snapshotGasCost(exactInputSingleSupportingFeeOnTransferTokens(tokens[1].address, tokens[0].address, ZERO_ADDRESS))
+        await snapshotGasCost(exactInputSingleSupportingFeeOnTransferTokens(tokens[1].address, tokens[0].address, 0n))
       });
 
       describe('Native output', () => {
@@ -688,7 +657,7 @@ describe('SwapRouter', function () {
             const poolBefore = await getBalances(pool);
             const traderBefore = await getBalances(trader.address);
 
-            await expect(exactInputSingleSupportingFeeOnTransferTokens(tokens[0].address, await wnative.getAddress(), ZERO_ADDRESS))
+            await expect(exactInputSingleSupportingFeeOnTransferTokens(tokens[0].address, await wnative.getAddress(), 0n))
               .to.emit(wnative, 'Withdrawal')
               .withArgs(await router.getAddress(), 219146);
 
@@ -706,7 +675,7 @@ describe('SwapRouter', function () {
 
     describe('#exactOutput', () => {
       async function exactOutput(
-        _tokens: string[],
+        _tokens: (string | bigint)[],
         amountOut: number = 1,
         amountInMaximum: number = 3,
         setTime: number = 1
@@ -846,14 +815,14 @@ describe('SwapRouter', function () {
           )
             .to.emit(tokens[2], 'Transfer')
             .withArgs(
-              computeCustomPoolAddress(await factory.poolDeployer(), [path[4], path[3], path[2]]),
+              computePoolAddressByNonce(await factory.poolDeployer(), [path[4], path[3], path[2]]),
               trader.address,
               1
             )
             .to.emit(tokens[1], 'Transfer')
             .withArgs(
               computePoolAddress(await factory.poolDeployer(), [tokens[1].address, tokens[0].address]),
-              computeCustomPoolAddress(await factory.poolDeployer(), [path[4], path[3], path[2]]),
+              computePoolAddressByNonce(await factory.poolDeployer(), [path[4], path[3], path[2]]),
               3
             )
             .to.emit(tokens[0], 'Transfer')
@@ -878,7 +847,7 @@ describe('SwapRouter', function () {
             const poolBefore = await getBalances(pool);
             const traderBefore = await getBalances(trader.address);
 
-            await expect(exactOutput([await wnative.getAddress(), ZERO_ADDRESS, tokens[0].address]))
+            await expect(exactOutput([await wnative.getAddress(), 0n, tokens[0].address]))
               .to.emit(wnative, 'Deposit')
               .withArgs(await router.getAddress(), 3);
 
@@ -894,7 +863,7 @@ describe('SwapRouter', function () {
           it('WNativeToken -> 0 -> 1', async () => {
             const traderBefore = await getBalances(trader.address);
 
-            await expect(exactOutput([await wnative.getAddress(), ZERO_ADDRESS, tokens[0].address, ZERO_ADDRESS, tokens[1].address], 1, 5))
+            await expect(exactOutput([await wnative.getAddress(), 0n, tokens[0].address, 0n, tokens[1].address], 1, 5))
               .to.emit(wnative, 'Deposit')
               .withArgs(await router.getAddress(), 5);
 
@@ -904,7 +873,7 @@ describe('SwapRouter', function () {
           });
 
           it('gas cost [ @skip-on-coverage ]', async () => {
-            await snapshotGasCost(exactOutput([await wnative.getAddress(), ZERO_ADDRESS, tokens[0].address, ZERO_ADDRESS, tokens[1].address], 1, 5))
+            await snapshotGasCost(exactOutput([await wnative.getAddress(), 0n, tokens[0].address, 0n, tokens[1].address], 1, 5))
           });
         });
       });
@@ -923,7 +892,7 @@ describe('SwapRouter', function () {
             const poolBefore = await getBalances(pool);
             const traderBefore = await getBalances(trader.address);
 
-            await expect(exactOutput([tokens[0].address, ZERO_ADDRESS, await wnative.getAddress()]))
+            await expect(exactOutput([tokens[0].address, 0n, await wnative.getAddress()]))
               .to.emit(wnative, 'Withdrawal')
               .withArgs(await router.getAddress(), 1);
 
@@ -940,7 +909,7 @@ describe('SwapRouter', function () {
             // get balances before
             const traderBefore = await getBalances(trader.address);
 
-            await expect(exactOutput([tokens[0].address, ZERO_ADDRESS, tokens[1].address, ZERO_ADDRESS, await wnative.getAddress()], 1, 5))
+            await expect(exactOutput([tokens[0].address, 0n, tokens[1].address, 0n, await wnative.getAddress()], 1, 5))
               .to.emit(wnative, 'Withdrawal')
               .withArgs(await router.getAddress(), 1);
 
@@ -970,8 +939,7 @@ describe('SwapRouter', function () {
         const params = {
           tokenIn,
           tokenOut,
-          deployer: ZERO_ADDRESS,
-          fee: FeeAmount.MEDIUM,
+          poolNonce: 0,
           recipient: outputIsWNativeToken ? ZeroAddress : trader.address,
           deadline: 1,
           amountOut,
@@ -1111,7 +1079,7 @@ describe('SwapRouter', function () {
       it('#sweepTokenWithFee', async () => {
         const amountOutMinimum = 100;
         const params = {
-          path: encodePath([tokens[0].address, ZERO_ADDRESS, tokens[1].address]),
+          path: encodePath([tokens[0].address, 0n, tokens[1].address]),
           recipient: await router.getAddress(),
           deadline: 1,
           amountIn: 102,
@@ -1141,7 +1109,7 @@ describe('SwapRouter', function () {
 
         const amountOutMinimum = 100;
         const params = {
-          path: encodePath([tokens[0].address, ZERO_ADDRESS, await wnative.getAddress()]),
+          path: encodePath([tokens[0].address, 0n, await wnative.getAddress()]),
           recipient: await router.getAddress(),
           deadline: 1,
           amountIn: 102,
@@ -1168,12 +1136,12 @@ describe('SwapRouter', function () {
       const [token0, token1] = [tokens[0].address, tokens[2].address].sort((a, b) =>
         a.toLowerCase() < b.toLowerCase() ? -1 : 1
       );
-      await nft.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+      await nft.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(1, 1), '0x');
       // liquidity only around the current price: past it the price runs to the limit for free
       await nft.mint({
         token0,
         token1,
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         tickLower: -TICK_SPACINGS[FeeAmount.MEDIUM],
         tickUpper: TICK_SPACINGS[FeeAmount.MEDIUM],
         recipient: wallet.address,
@@ -1188,7 +1156,7 @@ describe('SwapRouter', function () {
         router.connect(trader).exactOutputSingle({
           tokenIn: tokens[0].address,
           tokenOut: tokens[2].address,
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           recipient: trader.address,
           deadline: 1,
           amountOut: 10_000,

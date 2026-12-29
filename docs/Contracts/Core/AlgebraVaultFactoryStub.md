@@ -55,17 +55,17 @@ returns address of the community fee vault for the pool
 ### createVaultForPool
 
 ```solidity
-function createVaultForPool(address, address, address, address, address) external view returns (address)
+function createVaultForPool(address, address, uint160, address, address) external view returns (address)
 ```
-**Selector**: `0xb8a1d3c6`
+**Selector**: `0x689b2efa`
 
-creates the community fee vault for the pool if needed
+Creates the community fee vault for the pool if needed
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
 |  | address |  |
 |  | address |  |
-|  | address |  |
+|  | uint160 |  |
 |  | address |  |
 |  | address |  |
 

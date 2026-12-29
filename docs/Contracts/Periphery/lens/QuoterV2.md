@@ -55,13 +55,13 @@ This part is not bounded by &#x60;limitSqrtPrice&#x60;, so the callback should c
 ```solidity
 function quoteExactInputSingle(struct IQuoterV2.QuoteExactInputSingleParams params) public returns (uint256 amountOut, uint256 amountIn, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate, uint16 fee)
 ```
-**Selector**: `0xe94764c4`
+**Selector**: `0x4d125219`
 
 Returns the amount out received for a given exact input but for a swap of a single pool
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| params | struct IQuoterV2.QuoteExactInputSingleParams | The params for the quote, encoded as `QuoteExactInputSingleParams` tokenIn The token being swapped in tokenOut The token being swapped out amountIn The desired input amount limitSqrtPrice The price limit of the pool that cannot be exceeded by the swap |
+| params | struct IQuoterV2.QuoteExactInputSingleParams | The params for the quote, encoded as `QuoteExactInputSingleParams` tokenIn The token being swapped in tokenOut The token being swapped out poolNonce The zero-based pool nonce within this pair amountIn The desired input amount limitSqrtPrice The price limit of the pool that cannot be exceeded by the swap |
 
 **Returns:**
 
@@ -85,7 +85,7 @@ Returns the amount out received for a given exact input swap without executing t
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| path | bytes | The path of the swap, i.e. each token pair |
+| path | bytes | Packed input token followed by each uint160 pool nonce and next token in swap order |
 | amountInRequired | uint256 | The desired amount of the first token to swap |
 
 **Returns:**
@@ -104,13 +104,13 @@ Returns the amount out received for a given exact input swap without executing t
 ```solidity
 function quoteExactOutputSingle(struct IQuoterV2.QuoteExactOutputSingleParams params) public returns (uint256 amountOut, uint256 amountIn, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate, uint16 fee)
 ```
-**Selector**: `0x62086e24`
+**Selector**: `0xdf05768f`
 
 Returns the amount in required to receive the given exact output amount but for a swap of a single pool
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| params | struct IQuoterV2.QuoteExactOutputSingleParams | The params for the quote, encoded as `QuoteExactOutputSingleParams` tokenIn The token being swapped in tokenOut The token being swapped out amountOut The desired output amount limitSqrtPrice The price limit of the pool that cannot be exceeded by the swap |
+| params | struct IQuoterV2.QuoteExactOutputSingleParams | The params for the quote, encoded as `QuoteExactOutputSingleParams` tokenIn The token being swapped in tokenOut The token being swapped out poolNonce The zero-based pool nonce within this pair amountOut The desired output amount limitSqrtPrice The price limit of the pool that cannot be exceeded by the swap |
 
 **Returns:**
 
@@ -134,7 +134,7 @@ Returns the amount in required for a given exact output swap without executing t
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| path | bytes | The path of the swap, i.e. each token pair. Path must be provided in reverse order |
+| path | bytes | Packed output token followed by each uint160 pool nonce and preceding token in reverse swap order |
 | amountOutRequired | uint256 | The amount of the last token to receive |
 
 **Returns:**

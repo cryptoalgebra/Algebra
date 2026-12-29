@@ -2,9 +2,7 @@ const hre = require('hardhat');
 const fs = require('fs');
 const path = require('path');
 const { ethers } = require('ethers');
-const bn = require('bignumber.js');
-const AlgebraFactoryComplied = require('@cryptoalgebra/integral-core/artifacts/contracts/AlgebraFactory.sol/AlgebraFactory.json');
-const { ZeroAddress } = require('ethers');
+const { abi: FactoryAbi } = require('@cryptoalgebra/integral-core/artifacts/contracts/AlgebraFactory.sol/AlgebraFactory.json');
 
 async function main() {
   const deployDataPath = path.resolve(__dirname, '../../../deploys.json');
@@ -32,13 +30,13 @@ async function main() {
   const { abi: NfTPosManagerAbi } = require('../artifacts/contracts/NonfungiblePositionManager.sol/NonfungiblePositionManager.json');
   const positionManager = new ethers.Contract(deploysData.nonfungiblePositionManager, NfTPosManagerAbi, signer);
 
-  const tx3 = await positionManager.createAndInitializePoolIfNecessary(token0, token1, ZeroAddress, 2n ** 96n, '0x');
-  await tx3.wait();
+  const algebraFactory = new ethers.Contract(deploysData.factory, FactoryAbi, signer);
+  const poolNonce = await algebraFactory.poolCount(token0, token1);
 
   const mintParams = {
     token0: token0,
     token1: token1,
-    deployer: ZeroAddress,
+    poolNonce,
     tickLower: -887220,
     tickUpper: 887220,
     amount0Desired: 10n * 10n ** 18n,
@@ -49,17 +47,14 @@ async function main() {
     deadline: 2n ** 32n - 1n,
   };
 
-  const mintResult = await positionManager.mint.staticCall(mintParams);
-
-  const tx4 = await positionManager.mint(mintParams);
-  await tx4.wait();
-
-  const { abi: FactoryAbi } = require('../../core/artifacts/contracts/AlgebraFactory.sol/AlgebraFactory.json');
-  const algebraFactory = new ethers.Contract(deploysData.factory, FactoryAbi, signer);
-
-  const poolAddress = await algebraFactory.poolByPair.staticCall(token0, token1);
-  console.log(`Pool address: ${poolAddress}`);
-  console.log(`Liquidity minted, tokenId: ${mintResult.tokenId}`);
+  const tx = await positionManager.multicall([
+    positionManager.interface.encodeFunctionData('createAndInitializePool', [token0, token1, poolNonce, 2n ** 96n, '0x']),
+    positionManager.interface.encodeFunctionData('mint', [mintParams]),
+  ]);
+  const receipt = await tx.wait();
+  const minted = receipt.logs.find(log => log.address === ethers.getAddress(positionManager.target) && log.eventName === 'IncreaseLiquidity');
+  console.log(`Pool address: ${minted.args.pool}, nonce: ${poolNonce}`);
+  console.log(`Liquidity minted, tokenId: ${minted.args.tokenId}`);
 }
 
 // We recommend this pattern to be able to use async/await everywhere

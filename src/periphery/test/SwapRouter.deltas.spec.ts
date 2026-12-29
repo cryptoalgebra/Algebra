@@ -6,8 +6,7 @@ import {
   bytecode as DELTA_PLUGIN_BYTECODE,
 } from '@cryptoalgebra/integral-core/artifacts/contracts/test/MockDeltaPlugin.sol/MockDeltaPlugin.json';
 import { IAlgebraPool, MockTimeSwapRouter, Quoter, QuoterV2, TestERC20 } from '../typechain';
-import completeFixture from './shared/completeFixture';
-import { ZERO_ADDRESS } from './shared/constants';
+import completeFixture, { TwoHopPath } from './shared/completeFixture';
 import { expandTo18Decimals } from './shared/expandTo18Decimals';
 import { expect } from './shared/expect';
 import { encodePath } from './shared/path';
@@ -43,7 +42,7 @@ describe('SwapRouter with plugin amount deltas', () => {
     const pluginFactory = await ethers.getContractFactory(DELTA_PLUGIN_ABI, DELTA_PLUGIN_BYTECODE);
     const plugins: Contract[] = [];
     for (const [tokenA, tokenB] of [addresses.slice(0, 2), addresses.slice(1, 3)]) {
-      await createPool(nft, wallet, tokenA, tokenB, ZERO_ADDRESS);
+      await createPool(nft, wallet, tokenA, tokenB, 0n);
       const pool = (await ethers.getContractAt(
         'IAlgebraPool',
         await factory.poolByPair(tokenA, tokenB),
@@ -66,9 +65,9 @@ describe('SwapRouter with plugin amount deltas', () => {
     return { tokens, addresses, plugins, router, quoter, quoterV2 };
   };
 
-  // a route is a list of token indexes; it goes through the default-deployer pools
+  // a route is a list of token indexes; each hop uses nonce zero
   const encodeRoute = (route: number[]) =>
-    encodePath(route.flatMap((token, i) => (i == 0 ? [addresses[token]] : [ZERO_ADDRESS, addresses[token]])));
+    encodePath(route.flatMap((token, i) => (i == 0 ? [addresses[token]] : [0n, addresses[token]])));
 
   // per token: the balance changes of the trader, the router, the 0-1 plugin and the 1-2 plugin. The trader pays
   // `paid` of the first token and gets `received` of the last; every hop gives its plugin `inDelta` of its input
@@ -116,14 +115,14 @@ describe('SwapRouter with plugin amount deltas', () => {
     const [amountOut, fee] = await quoter.quoteExactInputSingle.staticCall(
       addresses[0],
       addresses[1],
-      ZERO_ADDRESS,
+      0n,
       AMOUNT,
       0
     );
     const quoteV2 = await quoterV2.quoteExactInputSingle.staticCall({
       tokenIn: addresses[0],
       tokenOut: addresses[1],
-      deployer: ZERO_ADDRESS,
+      poolNonce: 0,
       amountIn: AMOUNT,
       limitSqrtPrice: 0,
     });
@@ -136,7 +135,7 @@ describe('SwapRouter with plugin amount deltas', () => {
       amountOutMinimum: amountOut,
       tokenIn: addresses[0],
       tokenOut: addresses[1],
-      deployer: ZERO_ADDRESS,
+      poolNonce: 0,
       limitSqrtPrice: 0,
     });
     await expect(tx)
@@ -157,7 +156,7 @@ describe('SwapRouter with plugin amount deltas', () => {
         ...common,
         tokenIn: addresses[route[0]],
         tokenOut: addresses[route[1]],
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         limitSqrtPrice: 0,
       };
       return inAdvance
@@ -195,7 +194,7 @@ describe('SwapRouter with plugin amount deltas', () => {
         ...common,
         tokenIn: addresses[route[0]],
         tokenOut: addresses[route[1]],
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         limitSqrtPrice: 0,
       });
     };

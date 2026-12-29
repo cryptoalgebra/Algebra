@@ -2,7 +2,6 @@ import { Wallet, ContractTransactionResponse, MaxUint256, ZeroAddress } from 'et
 import { ethers } from 'hardhat';
 import { loadFixture } from '@nomicfoundation/hardhat-network-helpers';
 import {
-  CustomPoolDeployerTest,
   IAlgebraFactory,
   IWNativeToken,
   MockTimeNonfungiblePositionManager,
@@ -10,8 +9,8 @@ import {
   Quoter,
   TestERC20,
 } from '../typechain';
-import completeFixture from './shared/completeFixture';
-import { MaxUint128, ZERO_ADDRESS } from './shared/constants';
+import completeFixture, { TwoHopPath } from './shared/completeFixture';
+import { MaxUint128 } from './shared/constants';
 import { encodePriceSqrt } from './shared/encodePriceSqrt';
 import { expandTo18Decimals } from './shared/expandTo18Decimals';
 import { expect } from './shared/expect';
@@ -27,15 +26,14 @@ describe('Quoter', () => {
   const swapRouterFixture: () => Promise<{
     nft: MockTimeNonfungiblePositionManager;
     tokens: [TestERC20WithAddress, TestERC20WithAddress, TestERC20WithAddress];
-    customPoolDeployer: CustomPoolDeployerTest;
-    path: [string, string, string, string, string];
+    path: TwoHopPath;
     quoter: Quoter;
     router: MockTimeSwapRouter;
     wnative: IWNativeToken;
     factory: IAlgebraFactory;
   }> = async () => {
     let _tokens;
-    const { wnative, factory, router, tokens, customPoolDeployer, path, nft } = await loadFixture(completeFixture);
+    const { wnative, factory, router, tokens, path, nft } = await loadFixture(completeFixture);
     _tokens = tokens as [TestERC20WithAddress, TestERC20WithAddress, TestERC20WithAddress];
 
     // approve & fund wallets
@@ -53,7 +51,6 @@ describe('Quoter', () => {
     return {
       tokens: _tokens,
       path: path,
-      customPoolDeployer: customPoolDeployer,
       nft,
       quoter,
       router,
@@ -64,7 +61,7 @@ describe('Quoter', () => {
 
   let nft: MockTimeNonfungiblePositionManager;
   let tokens: [TestERC20WithAddress, TestERC20WithAddress, TestERC20WithAddress];
-  let path: [string, string, string, string, string];
+  let path: TwoHopPath;
   let quoter: Quoter;
   let router: MockTimeSwapRouter;
   let wnative: IWNativeToken;
@@ -77,11 +74,11 @@ describe('Quoter', () => {
 
   describe('quotes', () => {
     const subFixture = async () => {
-      const { tokens, customPoolDeployer, path, nft, quoter, router, wnative, factory } = await swapRouterFixture();
-      await createPool(nft, wallet, await tokens[0].getAddress(), await tokens[1].getAddress(), ZERO_ADDRESS);
+      const { tokens, path, nft, quoter, router, wnative, factory } = await swapRouterFixture();
+      await createPool(nft, wallet, await tokens[0].getAddress(), await tokens[1].getAddress(), 0n);
 
-      await customPoolDeployer.createCustomPool(customPoolDeployer, wallet.address, await tokens[1].getAddress(), await tokens[2].getAddress(), '0x');
-      await createPool(nft, wallet, await tokens[1].getAddress(), await tokens[2].getAddress(), await customPoolDeployer.getAddress());
+      await factory.createPool(path[2], path[4], '0x');
+      await createPool(nft, wallet, await tokens[1].getAddress(), await tokens[2].getAddress(), path[3]);
 
       return { tokens, path, nft, quoter, router, wnative, factory };
     };
@@ -93,7 +90,7 @@ describe('Quoter', () => {
     describe('#quoteExactInput', () => {
       it('0 -> 1', async () => {
         const { amountOut, fees } = await quoter.quoteExactInput.staticCall(
-          encodePath([tokens[0].address, ZERO_ADDRESS, tokens[1].address]),
+          encodePath([tokens[0].address, 0n, tokens[1].address]),
           3
         );
 
@@ -103,7 +100,7 @@ describe('Quoter', () => {
 
       it('0 -> 1 keeps the fee and quotes nothing once the range is drained', async () => {
         async function exactInput(
-          tokens: string[],
+          tokens: (string | bigint)[],
           amountIn: number = 3,
           amountOutMinimum: number = 1
         ): Promise<ContractTransactionResponse> {
@@ -131,21 +128,21 @@ describe('Quoter', () => {
         }
 
         const { amountOut, fees } = await quoter.quoteExactInput.staticCall(
-          encodePath([tokens[0].address, ZERO_ADDRESS, tokens[1].address]),
+          encodePath([tokens[0].address, 0n, tokens[1].address]),
           expandTo18Decimals(300000)
         );
 
         expect(amountOut).to.eq(999999);
         expect(fees[0]).to.eq(500);
 
-        await exactInput([tokens[0].address, ZERO_ADDRESS, tokens[1].address], 300000);
+        await exactInput([tokens[0].address, 0n, tokens[1].address], 300000);
 
         await ethers.provider.send('evm_mine', []);
         await ethers.provider.send('evm_increaseTime', [60 * 60 * 3]);
         await ethers.provider.send('evm_mine', []);
 
         const { amountOut: amountOut2, fees: fees2 } = await quoter.quoteExactInput.staticCall(
-          encodePath([tokens[0].address, ZERO_ADDRESS, tokens[1].address]),
+          encodePath([tokens[0].address, 0n, tokens[1].address]),
           expandTo18Decimals(300000)
         );
 
@@ -156,7 +153,7 @@ describe('Quoter', () => {
 
       it('1 -> 0', async () => {
         const { amountOut, fees } = await quoter.quoteExactInput.staticCall(
-          encodePath([tokens[1].address, ZERO_ADDRESS, tokens[0].address]),
+          encodePath([tokens[1].address, 0n, tokens[0].address]),
           3
         );
 
@@ -203,7 +200,7 @@ describe('Quoter', () => {
           const { amountOut, fee } = await quoter.quoteExactInputSingle.staticCall(
             tokenIn,
             tokenOut,
-            ZERO_ADDRESS,
+            0n,
             1000,
             limitSqrtPrice
           );
@@ -215,7 +212,7 @@ describe('Quoter', () => {
             router.connect(trader).exactInputSingle({
               tokenIn,
               tokenOut,
-              deployer: ZERO_ADDRESS,
+              poolNonce: 0,
               limitSqrtPrice,
               amountOutMinimum: 0,
               deadline: 2n ** 32n,
@@ -245,7 +242,7 @@ describe('Quoter', () => {
           const { amountIn, fee } = await quoter.quoteExactOutputSingle.staticCall(
             tokenIn.address,
             tokenOut.address,
-            ZERO_ADDRESS,
+            0n,
             1000,
             0
           );
@@ -256,7 +253,7 @@ describe('Quoter', () => {
           const tx = await router.connect(trader).exactOutputSingle({
             tokenIn: tokenIn.address,
             tokenOut: tokenOut.address,
-            deployer: ZERO_ADDRESS,
+            poolNonce: 0,
             recipient: trader.address,
             deadline: 2n ** 32n,
             amountOut: 1000,
@@ -280,7 +277,7 @@ describe('Quoter', () => {
         );
         const pool12 = await ethers.getContractAt(
           'IAlgebraPool',
-          await factory.customPoolByPair(path[3], tokens[1].address, tokens[2].address),
+          await factory.poolByNonce(tokens[1].address, tokens[2].address, path[3]),
           wallet
         );
         // the tokens are sorted, so each hop gives out token1 of its pool, and that is where the fee stays
@@ -312,7 +309,7 @@ describe('Quoter', () => {
         const { amountOut, fee } = await quoter.quoteExactInputSingle.staticCall(
           tokens[0].address,
           tokens[1].address,
-          ZERO_ADDRESS,
+          0n,
           MaxUint128,
           // -2%
           encodePriceSqrt(100, 102)
@@ -327,7 +324,7 @@ describe('Quoter', () => {
         await nft.decreaseLiquidity({ tokenId: 1, amount0Min: 0, amount1Min: 0, liquidity, deadline: 2 });
 
         await expect(
-          quoter.quoteExactInputSingle.staticCall(tokens[0].address, tokens[1].address, ZERO_ADDRESS, 100, 0)
+          quoter.quoteExactInputSingle.staticCall(tokens[0].address, tokens[1].address, 0n, 100, 0)
         ).to.be.revertedWith('Zero liquidity swap');
       });
 
@@ -341,7 +338,7 @@ describe('Quoter', () => {
         await pool.setPluginConfig(1); // before swap hook
 
         await expect(
-          quoter.quoteExactInputSingle.staticCall(tokens[0].address, tokens[1].address, ZERO_ADDRESS, 100, 0)
+          quoter.quoteExactInputSingle.staticCall(tokens[0].address, tokens[1].address, 0n, 100, 0)
         ).to.be.revertedWith('Unexpected error');
       });
 
@@ -355,7 +352,7 @@ describe('Quoter', () => {
           quoter.quoteExactInputSingle.staticCall(
             tokens[1].address,
             tokens[0].address,
-            ZERO_ADDRESS,
+            0n,
             MaxUint128,
             // -2%, invalid direction
             encodePriceSqrt(98, 100)
@@ -367,7 +364,7 @@ describe('Quoter', () => {
         const { amountOut, fee } = await quoter.quoteExactInputSingle.staticCall(
           tokens[1].address,
           tokens[0].address,
-          ZERO_ADDRESS,
+          0n,
           MaxUint128,
           // +2%
           encodePriceSqrt(102, 100)
@@ -381,7 +378,7 @@ describe('Quoter', () => {
     describe('#quoteExactOutput', () => {
       it('0 -> 1', async () => {
         const { amountIn, fees } = await quoter.quoteExactOutput.staticCall(
-          encodePath([tokens[1].address, ZERO_ADDRESS, tokens[0].address]),
+          encodePath([tokens[1].address, 0n, tokens[0].address]),
           1
         );
 
@@ -391,7 +388,7 @@ describe('Quoter', () => {
 
       it('1 -> 0', async () => {
         const { amountIn, fees } = await quoter.quoteExactOutput.staticCall(
-          encodePath([tokens[0].address, ZERO_ADDRESS, tokens[1].address]),
+          encodePath([tokens[0].address, 0n, tokens[1].address]),
           1
         );
 
@@ -424,12 +421,12 @@ describe('Quoter', () => {
         const [token0, token1] = [tokens[0].address, tokens[2].address].sort((a, b) =>
           a.toLowerCase() < b.toLowerCase() ? -1 : 1
         );
-        await nft.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+        await nft.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(1, 1), '0x');
         // liquidity only around the current price: past it the price runs to the limit for free
         await nft.mint({
           token0,
           token1,
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: -60,
           tickUpper: 60,
           recipient: wallet.address,
@@ -441,7 +438,7 @@ describe('Quoter', () => {
         });
 
         await expect(
-          quoter.quoteExactOutputSingle.staticCall(tokens[0].address, tokens[2].address, ZERO_ADDRESS, 10_000, 0)
+          quoter.quoteExactOutputSingle.staticCall(tokens[0].address, tokens[2].address, 0n, 10_000, 0)
         ).to.be.revertedWith('Not received full amountOut');
       });
 
@@ -449,7 +446,7 @@ describe('Quoter', () => {
         const { amountIn, fee } = await quoter.quoteExactOutputSingle.staticCall(
           tokens[0].address,
           tokens[1].address,
-          ZERO_ADDRESS,
+          0n,
           MaxUint128,
           encodePriceSqrt(100, 102)
         );
@@ -462,7 +459,7 @@ describe('Quoter', () => {
         const { amountIn, fee } = await quoter.quoteExactOutputSingle.staticCall(
           tokens[1].address,
           tokens[0].address,
-          ZERO_ADDRESS,
+          0n,
           MaxUint128,
           encodePriceSqrt(102, 100)
         );

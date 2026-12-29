@@ -17,7 +17,6 @@ import { encodePriceSqrt } from './shared/encodePriceSqrt';
 import snapshotGasCost from './shared/snapshotGasCost';
 import { sortedTokens } from './shared/tokenSort';
 import { getMaxTick, getMinTick } from './shared/ticks';
-import { ZERO_ADDRESS } from './shared/constants';
 
 type MigrationFixture = Awaited<ReturnType<typeof migrationFixture>>;
 
@@ -90,7 +89,7 @@ describe('V3Migrator', () => {
           percentageToMigrate: 100,
           token0: tokenLower ? await token.getAddress() : await wnative.getAddress(),
           token1: tokenLower ? await wnative.getAddress() : await token.getAddress(),
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: -1,
           tickUpper: 1,
           amount0Min: 9000,
@@ -111,7 +110,7 @@ describe('V3Migrator', () => {
 
     it('works once v3 pool is initialized', async () => {
       const params = await migrationParams();
-      await migrator.createAndInitializePoolIfNecessary(params.token0, params.token1, params.deployer, encodePriceSqrt(1, 1), '0x');
+      await migrator.createAndInitializePoolIfNecessary(params.token0, params.token1, params.poolNonce, encodePriceSqrt(1, 1), '0x');
       await pair.approve(migrator, expectedLiquidity);
       await migrator.migrate(params);
 
@@ -125,7 +124,7 @@ describe('V3Migrator', () => {
 
     it('works for partial', async () => {
       const [token0, token1] = await sortedTokens(wnative, token);
-      await migrator.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+      await migrator.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(1, 1), '0x');
 
       const tokenBalanceBefore = await token.balanceOf(wallet.address);
       const wnativeBalanceBefore = await wnative.balanceOf(wallet.address);
@@ -137,7 +136,7 @@ describe('V3Migrator', () => {
         percentageToMigrate: 50,
         token0: tokenLower ? await token.getAddress() : await wnative.getAddress(),
         token1: tokenLower ? await wnative.getAddress() : await token.getAddress(),
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         tickLower: getMinTick(60),
         tickUpper: getMaxTick(60),
         amount0Min: 4500,
@@ -163,7 +162,7 @@ describe('V3Migrator', () => {
 
     it('double the price', async () => {
       const [token0, token1] = await sortedTokens(wnative, token);
-      await migrator.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(2, 1), '0x');
+      await migrator.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(2, 1), '0x');
 
       const tokenBalanceBefore = await token.balanceOf(wallet.address);
       const wnativeBalanceBefore = await wnative.balanceOf(wallet.address);
@@ -175,7 +174,7 @@ describe('V3Migrator', () => {
         percentageToMigrate: 100,
         token0: tokenLower ? await token.getAddress() : await wnative.getAddress(),
         token1: tokenLower ? await wnative.getAddress() : await token.getAddress(),
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         tickLower: getMinTick(60),
         tickUpper: getMaxTick(60),
         amount0Min: 4500,
@@ -207,7 +206,7 @@ describe('V3Migrator', () => {
 
     it('half the price', async () => {
       const [token0, token1] = await sortedTokens(wnative, token);
-      await migrator.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(1, 2), '0x');
+      await migrator.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(1, 2), '0x');
 
       const tokenBalanceBefore = await token.balanceOf(wallet.address);
       const wnativeBalanceBefore = await wnative.balanceOf(wallet.address);
@@ -219,7 +218,7 @@ describe('V3Migrator', () => {
         percentageToMigrate: 100,
         token0: tokenLower ? token : wnative,
         token1: tokenLower ? wnative : token,
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         tickLower: getMinTick(60),
         tickUpper: getMaxTick(60),
         amount0Min: 8999,
@@ -251,7 +250,7 @@ describe('V3Migrator', () => {
 
     it('double the price - as Native', async () => {
       const [token0, token1] = await sortedTokens(wnative, token);
-      await migrator.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(2, 1), '0x');
+      await migrator.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(2, 1), '0x');
 
       const tokenBalanceBefore = await token.balanceOf(wallet.address);
 
@@ -263,7 +262,7 @@ describe('V3Migrator', () => {
           percentageToMigrate: 100,
           token0: tokenLower ? token : wnative,
           token1: tokenLower ? wnative : token,
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: getMinTick(60),
           tickUpper: getMaxTick(60),
           amount0Min: 4500,
@@ -295,7 +294,7 @@ describe('V3Migrator', () => {
 
     it('half the price - as Native', async () => {
       const [token0, token1] = await sortedTokens(wnative, token);
-      await migrator.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(1, 2), '0x');
+      await migrator.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(1, 2), '0x');
 
       const tokenBalanceBefore = await token.balanceOf(wallet.address);
 
@@ -307,7 +306,7 @@ describe('V3Migrator', () => {
           percentageToMigrate: 100,
           token0: tokenLower ? token : wnative,
           token1: tokenLower ? wnative : token,
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: getMinTick(60),
           tickUpper: getMaxTick(60),
           amount0Min: 8999,
@@ -344,7 +343,7 @@ describe('V3Migrator', () => {
         liquidityToMigrate: expectedLiquidity,
         token0: tokenLower ? await token.getAddress() : await wnative.getAddress(),
         token1: tokenLower ? await wnative.getAddress() : await token.getAddress(),
-        deployer: ZERO_ADDRESS,
+        poolNonce: 0,
         tickLower: getMinTick(60),
         tickUpper: getMaxTick(60),
         amount0Min: 0,
@@ -382,7 +381,7 @@ describe('V3Migrator', () => {
       await higherPair.mint(wallet.address);
 
       // at price 2 only half of the WNativeToken fits into the position
-      await migrator.createAndInitializePoolIfNecessary(wnative, higher, ZERO_ADDRESS, encodePriceSqrt(2, 1), '0x');
+      await migrator.createAndInitializePoolIfNecessary(wnative, higher, 0, encodePriceSqrt(2, 1), '0x');
       await higherPair.approve(migrator, expectedLiquidity);
 
       await expect(
@@ -392,7 +391,7 @@ describe('V3Migrator', () => {
           percentageToMigrate: 100,
           token0: wnative,
           token1: higher,
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: getMinTick(60),
           tickUpper: getMaxTick(60),
           amount0Min: 0,
@@ -407,7 +406,7 @@ describe('V3Migrator', () => {
 
     it('gas [ @skip-on-coverage ]', async () => {
       const [token0, token1] = await sortedTokens(wnative, token);
-      await migrator.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+      await migrator.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(1, 1), '0x');
 
       await pair.approve(migrator, expectedLiquidity);
       await snapshotGasCost(
@@ -417,7 +416,7 @@ describe('V3Migrator', () => {
           percentageToMigrate: 100,
           token0: tokenLower ? await token.getAddress() : await wnative.getAddress(),
           token1: tokenLower ? await wnative.getAddress() : await token.getAddress(),
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           tickLower: getMinTick(60),
           tickUpper: getMaxTick(60),
           amount0Min: 9000,

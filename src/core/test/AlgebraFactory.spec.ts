@@ -1,12 +1,12 @@
 import { Wallet, getCreateAddress, ZeroAddress, keccak256 } from 'ethers';
 import { ethers } from 'hardhat';
 import { loadFixture, reset, time } from '@nomicfoundation/hardhat-network-helpers';
-import { AlgebraFactory, AlgebraPoolDeployer, IAlgebraFactory, MockDefaultPluginFactory, TestAlgebraReentrantCallee } from '../typechain';
+import { AlgebraFactory, AlgebraPoolDeployer, MockDefaultPluginFactory } from '../typechain';
 import { expect } from './shared/expect';
 import { ZERO_ADDRESS } from './shared/fixtures';
 import snapshotGasCost from './shared/snapshotGasCost';
 
-import { getCreate2Address, getCreate2CustomAddress, encodePriceSqrt } from './shared/utilities';
+import { getCreate2Address, encodePriceSqrt } from './shared/utilities';
 
 const TEST_ADDRESSES: [string, string, string] = [
   '0x1000000000000000000000000000000000000000',
@@ -114,10 +114,8 @@ describe('AlgebraFactory', () => {
     const create = factory.createPool(tokens[0], tokens[1], '0x');
 
     await expect(create).to.emit(factory, 'Pool').withArgs(TEST_ADDRESSES[0], TEST_ADDRESSES[1], create2Address);
-    await expect(create).to.not.emit(factory, 'CustomPool');
 
-    await expect(factory.createPool(tokens[0], tokens[1], '0x')).to.be.revertedWithoutReason();
-    await expect(factory.createPool(tokens[1], tokens[0], '0x')).to.be.revertedWithoutReason();
+    expect(await factory.poolCount(tokens[0], tokens[1])).to.eq(1);
     expect(await factory.poolByPair(tokens[0], tokens[1]), 'getPool in order').to.eq(create2Address);
     expect(await factory.poolByPair(tokens[1], tokens[0]), 'getPool in reverse').to.eq(create2Address);
 
@@ -126,7 +124,7 @@ describe('AlgebraFactory', () => {
     expect(await pool.factory(), 'pool factory address').to.eq(await factory.getAddress());
     expect(await pool.token0(), 'pool token0').to.eq(TEST_ADDRESSES[0]);
     expect(await pool.token1(), 'pool token1').to.eq(TEST_ADDRESSES[1]);
-    expect(await pool.deployer(), 'pool deployer').to.eq(ZeroAddress);
+    expect(await pool.poolNonce()).to.eq(0);
     expect(await pool.algebraPoolExtension(), 'pool extension').to.eq(await factory.poolExtension());
   }
 
@@ -182,11 +180,22 @@ describe('AlgebraFactory', () => {
       expect(await pool.plugin()).to.be.eq(pluginAddress);
     });
 
-    it('data passed to defaultPluginFactory', async () => {
+    it('passes the assigned nonce and sorted pair to both plugin hooks and the vault factory', async () => {
+      const [a, b, c] = TEST_ADDRESSES;
+      const vaultFactory = await (await ethers.getContractFactory('FaultyVaultFactoryStub')).deploy(vaultAddress);
+      await factory.setVaultFactory(vaultFactory);
       await factory.setDefaultPluginFactory(defaultPluginFactory);
-      const create = factory.createPool(TEST_ADDRESSES[0], TEST_ADDRESSES[1], '0x0200');
 
-     await expect(create).to.emit(defaultPluginFactory, 'DataOnPoolCreation').withArgs('0x0200');
+      for (const [token1, nonce] of [[b, 0], [b, 1], [c, 0]] as const) {
+        const predicted = await factory.computePoolAddressByNonce(a, token1, nonce);
+        const tx = await factory.connect(other).createPool(token1, a, '0x0200');
+        const pool = await factory.poolByNonce(a, token1, nonce);
+        const plugin = await defaultPluginFactory.pluginsForPools(predicted);
+        await expect(tx).to.emit(defaultPluginFactory, 'BeforeCreatePool').withArgs(predicted, other.address, nonce, a, token1, '0x0200');
+        await expect(tx).to.emit(defaultPluginFactory, 'AfterCreatePool').withArgs(plugin, pool, nonce);
+        await expect(tx).to.emit(vaultFactory, 'CreateVault').withArgs(pool, other.address, nonce, a, token1);
+        expect(await (await ethers.getContractAt('AlgebraPool', pool)).poolNonce()).to.eq(nonce);
+      }
     });
 
     it('sets vault in pool', async () => {
@@ -213,7 +222,7 @@ describe('AlgebraFactory', () => {
 
     it('fails if trying to create via pool deployer directly', async () => {
       await expect(
-        poolDeployer.deploy(TEST_ADDRESSES[0], TEST_ADDRESSES[0], TEST_ADDRESSES[0], TEST_ADDRESSES[0])
+        poolDeployer.deploy(TEST_ADDRESSES[0], TEST_ADDRESSES[0], TEST_ADDRESSES[0], 0)
       ).to.be.revertedWithoutReason();
     });
 
@@ -233,161 +242,92 @@ describe('AlgebraFactory', () => {
 
     it('gas for second pool [ @skip-on-coverage ]', async () => {
       await factory.createPool(TEST_ADDRESSES[0], TEST_ADDRESSES[1], '0x');
-      await snapshotGasCost(factory.createPool(TEST_ADDRESSES[0], TEST_ADDRESSES[2], '0x'));
+      await snapshotGasCost(factory.createPool(TEST_ADDRESSES[1], TEST_ADDRESSES[0], '0x'));
     });
   });
 
-  describe('#createCustomPool', () => {
-    let customPoolCreator: any;
+  describe('pair-local nonces', () => {
+    const [a, b, c] = TEST_ADDRESSES;
 
-    async function createAndCheckCustomPool(_factory: IAlgebraFactory, tokens: [string, string], data: string = '0x') {
-      const create2Address = getCreate2CustomAddress(
-        await poolDeployer.getAddress(),
-        await customPoolCreator.getAddress(),
-        tokens,
-        poolBytecode
-      );
-      const create = customPoolCreator.createCustomPool(_factory, tokens[0], tokens[1], data);
-
-      await expect(create)
-        .to.emit(_factory, 'CustomPool')
-        .withArgs(await customPoolCreator.getAddress(), TEST_ADDRESSES[0], TEST_ADDRESSES[1], create2Address);
-      await expect(create).to.emit(_factory, 'Pool').withArgs(TEST_ADDRESSES[0], TEST_ADDRESSES[1], create2Address);
-      await expect(create).to.emit(customPoolCreator, 'BeforeCreateHook');
-
-      await expect(
-        customPoolCreator.createCustomPool(_factory, tokens[0], tokens[1], data)
-      ).to.be.revertedWithoutReason();
-      await expect(
-        customPoolCreator.createCustomPool(_factory, tokens[1], tokens[0], data)
-      ).to.be.revertedWithoutReason();
-      expect(await _factory.customPoolByPair(customPoolCreator, tokens[0], tokens[1]), 'getPool in order').to.eq(
-        create2Address
-      );
-      expect(await _factory.customPoolByPair(customPoolCreator, tokens[1], tokens[0]), 'getPool in reverse').to.eq(
-        create2Address
-      );
-
-      const poolContractFactory = await ethers.getContractFactory('AlgebraPool');
-      const pool = poolContractFactory.attach(create2Address);
-      expect(await pool.factory(), 'pool factory address').to.eq(await factory.getAddress());
-      expect(await pool.token0(), 'pool token0').to.eq(TEST_ADDRESSES[0]);
-      expect(await pool.token1(), 'pool token1').to.eq(TEST_ADDRESSES[1]);
-      expect(await pool.deployer(), 'pool deployer').to.eq(await customPoolCreator.getAddress());
-    }
-
-    beforeEach('Deploy CustomPoolCreator', async () => {
-      const CustomPoolCreator = await ethers.getContractFactory('MockCustomPoolCreator');
-      customPoolCreator = await CustomPoolCreator.deploy();
-
-      const CUSTOM_POOL_DEPLOYER = await factory.CUSTOM_POOL_DEPLOYER();
-      await factory.grantRole(CUSTOM_POOL_DEPLOYER, customPoolCreator);
+    it('assigns consecutive nonces starting at zero regardless of caller or token order', async () => {
+      const deployer = await poolDeployer.getAddress();
+      const addresses = new Set<string>();
+      expect(await factory.poolByPair(a, b)).to.eq(ZeroAddress);
+      for (let nonce = 0; nonce < 8; ++nonce) {
+        const predicted = getCreate2Address(deployer, [a, b], poolBytecode, nonce);
+        expect(await factory.poolCount(a, b)).to.eq(nonce);
+        expect(await factory.poolByNonce(a, b, nonce)).to.eq(ZeroAddress);
+        const tx = await factory.connect(nonce % 2 ? wallet : other).createPool(nonce % 2 ? b : a, nonce % 2 ? a : b, '0x');
+        await expect(tx).to.emit(factory, 'Pool').withArgs(a, b, predicted);
+        await expect(tx).to.emit(factory, 'PoolWithNonce').withArgs(a, b, nonce, predicted);
+        const receipt = (await tx.wait())!;
+        const factoryAddress = await factory.getAddress();
+        const logs = receipt.logs.filter(log => log.address === factoryAddress);
+        expect(logs.map(log => log.topics[0])).to.deep.eq([
+          ethers.id('Pool(address,address,address)'),
+          ethers.id('PoolWithNonce(address,address,uint160,address)'),
+        ]);
+        expect(logs[1].index).to.eq(logs[0].index + 1);
+        expect(logs[1].topics.slice(1)).to.deep.eq([...logs[0].topics.slice(1), ethers.toBeHex(nonce, 32)]);
+        expect(logs[1].data).to.eq(logs[0].data);
+        expect(await factory.poolByNonce(a, b, nonce)).to.eq(predicted);
+        expect(await factory.poolByNonce(b, a, nonce)).to.eq(predicted);
+        expect(await factory.poolCount(b, a)).to.eq(nonce + 1);
+        const pool = await ethers.getContractAt('AlgebraPool', predicted);
+        expect(await pool.poolNonce()).to.eq(nonce);
+        expect(await pool.communityVault()).to.eq(vaultAddress);
+        addresses.add(predicted);
+      }
+      expect(addresses.size).to.eq(8);
+      expect(await factory.poolByPair(b, a)).to.eq(await factory.poolByNonce(a, b, 0));
+      expect(await factory.poolByNonce(a, b, 8)).to.eq(ZeroAddress);
+      await factory.createPool(c, a, '0x');
+      expect(await factory.poolCount(a, c)).to.eq(1);
+      expect(await factory.poolCount(a, b)).to.eq(8);
+      expect(await factory.poolByNonce(a, c, 0)).to.eq(getCreate2Address(deployer, [a, c], poolBytecode, 0));
     });
 
-    it('succeeds for pool', async () => {
-      await createAndCheckCustomPool(factory, [TEST_ADDRESSES[0], TEST_ADDRESSES[1]]);
+    it('predicts the deployed address for each nonce [ @skip-on-coverage ]', async () => {
+      for (const nonce of [0, 1, 2]) {
+        const predicted = await factory.computePoolAddressByNonce(a, b, nonce);
+        await factory.createPool(b, a, '0x');
+        expect(await factory.poolByNonce(a, b, nonce)).to.eq(predicted);
+      }
+      expect(await factory.poolByPair(a, b)).to.eq(await factory.computePoolAddress(a, b));
     });
 
-    it('succeeds if tokens are passed in reverse', async () => {
-      await createAndCheckCustomPool(factory, [TEST_ADDRESSES[1], TEST_ADDRESSES[0]]);
+    it('rolls back the address and count if vault creation fails after deployment', async () => {
+      await factory.createPool(a, b, '0x');
+      const first = await factory.poolByPair(a, b);
+      const vaultFactory = await factory.vaultFactory();
+      // The plugin factory has no createVaultForPool implementation.
+      await factory.setVaultFactory(defaultPluginFactory);
+      await expect(factory.createPool(b, a, '0x')).to.be.revertedWithoutReason();
+      expect(await factory.poolCount(a, b)).to.eq(1);
+      expect(await factory.poolByNonce(a, b, 1)).to.eq(ZeroAddress);
+      expect(await factory.poolByPair(a, b)).to.eq(first);
+
+      await factory.setVaultFactory(vaultFactory);
+      await factory.createPool(a, b, '0x');
+      expect(await factory.poolByNonce(b, a, 1)).to.eq(getCreate2Address(await poolDeployer.getAddress(), [a, b], poolBytecode, 1));
     });
 
-    it('correctly computes pool address [ @skip-on-coverage ]', async () => {
-      await createAndCheckCustomPool(factory, [TEST_ADDRESSES[0], TEST_ADDRESSES[1]]);
-
-      let poolAddress = await factory.customPoolByPair(customPoolCreator, TEST_ADDRESSES[0], TEST_ADDRESSES[1]);
-      const addressCalculatedByFactory = await factory.computeCustomPoolAddress(
-        customPoolCreator,
-        TEST_ADDRESSES[0],
-        TEST_ADDRESSES[1]
-      );
-
-      expect(addressCalculatedByFactory).to.be.eq(poolAddress);
-    });
-
-    it('a standard pool created after a custom one has no deployer', async () => {
-      await createAndCheckCustomPool(factory, [TEST_ADDRESSES[0], TEST_ADDRESSES[1]]);
-
-      // the next deploy overwrites the cache anyway, so the reset is only visible in between
-      const [plugin, _factory, token0, token1, extension, deployer] = await poolDeployer.getDeployParameters();
-      expect([plugin, token0, token1, deployer], 'deploy cache').to.deep.eq([ZeroAddress, ZeroAddress, ZeroAddress, ZeroAddress]);
-      expect(_factory).to.eq(await factory.getAddress());
-      expect(extension).to.eq(await factory.poolExtension());
-
-      await createAndCheckPool([TEST_ADDRESSES[0], TEST_ADDRESSES[1]]);
-    });
-
-    it('cannot reenter from custom pool deployer', async () => {
-
-      const reentrant = (await (
-        await ethers.getContractFactory('TestAlgebraReentrantCallee')
-      ).deploy()) as any as TestAlgebraReentrantCallee;
-
-      const CUSTOM_POOL_DEPLOYER = await factory.CUSTOM_POOL_DEPLOYER();
-      await factory.grantRole(CUSTOM_POOL_DEPLOYER, await reentrant.getAddress());
-      // the tests happen in solidity
-      await expect(reentrant.createCustomPool(factory, TEST_ADDRESSES[1], TEST_ADDRESSES[2], '0x')).to.be.revertedWithCustomError(factory, 'ReentrancyGuardReentrantCall');
-    });
-
-    it('sets vault in pool', async () => {
-      await createAndCheckCustomPool(factory, [TEST_ADDRESSES[0], TEST_ADDRESSES[1]]);
-
-      let poolAddress = await factory.customPoolByPair(customPoolCreator, TEST_ADDRESSES[0], TEST_ADDRESSES[1]);
-      const poolContractFactory = await ethers.getContractFactory('AlgebraPool');
-      let pool = poolContractFactory.attach(poolAddress);
-
-      await pool.initialize(encodePriceSqrt(1, 1));
-      expect(await pool.communityVault()).to.eq(vaultAddress);
-    });
-
-    it('works without community vault factory', async () => {
-      await factory.setVaultFactory(ZeroAddress);
-      await createAndCheckCustomPool(factory, [TEST_ADDRESSES[0], TEST_ADDRESSES[1]]);
-
-      let poolAddress = await factory.customPoolByPair(customPoolCreator, TEST_ADDRESSES[0], TEST_ADDRESSES[1]);
-      const poolContractFactory = await ethers.getContractFactory('AlgebraPool');
-      let pool = poolContractFactory.attach(poolAddress);
-      await pool.initialize(encodePriceSqrt(1, 1));
-      expect(await pool.communityVault()).to.eq(ZeroAddress);
-    });
-
-    it('fails if trying to create via pool deployer directly', async () => {
-      await expect(
-        poolDeployer.deploy(TEST_ADDRESSES[0], TEST_ADDRESSES[0], TEST_ADDRESSES[0], customPoolCreator)
-      ).to.be.revertedWithoutReason();
-    });
-
-    it('fails if token a == token b', async () => {
-      await expect(
-        customPoolCreator.createCustomPool(factory, TEST_ADDRESSES[0], TEST_ADDRESSES[0], '0x')
-      ).to.be.revertedWithoutReason();
-    });
-
-    it('fails if token a is 0 or token b is 0', async () => {
-      await expect(
-        customPoolCreator.createCustomPool(factory, TEST_ADDRESSES[0], ZeroAddress, '0x')
-      ).to.be.revertedWithoutReason();
-      await expect(
-        customPoolCreator.createCustomPool(factory, ZeroAddress, TEST_ADDRESSES[0], '0x')
-      ).to.be.revertedWithoutReason();
-      await expect(
-        customPoolCreator.createCustomPool(factory, ZeroAddress, ZeroAddress, '0x')
-      ).to.be.revertedWithoutReason();
-    });
-
-    it('fails if called by address without a role', async () => {
-      await expect(
-        factory.createCustomPool(customPoolCreator, ZeroAddress, TEST_ADDRESSES[0], TEST_ADDRESSES[1], '0x')
-      ).to.be.revertedWith('Can`t create custom pools');
-    });
-
-    it('gas [ @skip-on-coverage ]', async () => {
-      await snapshotGasCost(customPoolCreator.createCustomPool(factory, TEST_ADDRESSES[0], TEST_ADDRESSES[1], '0x'));
-    });
-
-    it('gas for second pool [ @skip-on-coverage ]', async () => {
-      await customPoolCreator.createCustomPool(factory, TEST_ADDRESSES[0], TEST_ADDRESSES[1], '0x');
-      await snapshotGasCost(customPoolCreator.createCustomPool(factory, TEST_ADDRESSES[0], TEST_ADDRESSES[2], '0x'));
+    it('leaves the next nonce available when a plugin hook reverts', async () => {
+      await factory.createPool(a, b, '0x');
+      const reentrant = await (await ethers.getContractFactory('MockReentrantPluginFactory')).deploy();
+      await factory.setDefaultPluginFactory(reentrant);
+      await expect(factory.createPool(a, b, '0x')).to.be.revertedWithCustomError(factory, 'ReentrancyGuardReentrantCall');
+      expect(await factory.poolCount(a, b)).to.eq(1);
+      expect(await factory.poolByNonce(b, a, 1)).to.eq(ZeroAddress);
+      await factory.setDefaultPluginFactory(defaultPluginFactory);
+      const predicted = await factory.computePoolAddressByNonce(a, b, 1);
+      await expect(factory.createPool(a, b, '0x1234'))
+        .to.emit(defaultPluginFactory, 'BeforeCreatePool')
+        .withArgs(predicted, wallet.address, 1, a, b, '0x1234');
+      const pool = await ethers.getContractAt('AlgebraPool', await factory.poolByNonce(a, b, 1));
+      expect(await pool.poolNonce()).to.eq(1);
+      expect(await pool.plugin()).to.not.eq(ZeroAddress);
+      expect(await pool.plugin()).to.eq(await defaultPluginFactory.pluginsForPools(predicted));
     });
   });
 

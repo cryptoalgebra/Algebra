@@ -1,7 +1,7 @@
 import { ethers } from 'hardhat';
 import { v3RouterFixture } from './externalFixtures';
 import { MaxUint256 } from 'ethers';
-import { tokenAddresses, tokenRatioSortOrder, ZERO_ADDRESS } from './constants';
+import { tokenAddresses, tokenRatioSortOrder } from './constants';
 import {
   IWNativeToken,
   MockTimeNonfungiblePositionManager,
@@ -9,8 +9,6 @@ import {
   NonfungibleTokenPositionDescriptor,
   TestERC20,
   MockPluginFactory,
-  AlgebraCustomPoolEntryPoint,
-  CustomPoolDeployerTest,
 } from '../../typechain';
 import { AlgebraFactory } from '@cryptoalgebra/integral-core/typechain';
 
@@ -44,6 +42,8 @@ const DEFAULT_TOKENS_RATIONS_DATA: TokenRatioSortData[] = [
   },
 ];
 
+export type TwoHopPath = [string, bigint, string, bigint, string];
+
 const completeFixture: () => Promise<{
   wnative: IWNativeToken;
   factory: AlgebraFactory;
@@ -51,8 +51,7 @@ const completeFixture: () => Promise<{
   nft: MockTimeNonfungiblePositionManager;
   nftDescriptor: NonfungibleTokenPositionDescriptor;
   tokens: [TestERC20, TestERC20, TestERC20];
-  customPoolDeployer: CustomPoolDeployerTest;
-  path: [string, string, string, string, string];
+  path: TwoHopPath;
 }> = async () => {
   const { wnative, factory, router } = await v3RouterFixture();
   const tokenFactory = await ethers.getContractFactory('TestERC20');
@@ -101,31 +100,13 @@ const completeFixture: () => Promise<{
     await factory.poolDeployer()
   )) as any as MockTimeNonfungiblePositionManager;
 
-  const entryPointFactory = await ethers.getContractFactory("AlgebraCustomPoolEntryPoint");
-  const entryPoint = await entryPointFactory.deploy(factory) as any as AlgebraCustomPoolEntryPoint;
-
-  const customPoolDeployerFactory = await ethers.getContractFactory("CustomPoolDeployerTest");
-  const customPoolDeployer = await customPoolDeployerFactory.deploy(entryPoint, ZERO_ADDRESS) as any as CustomPoolDeployerTest;
-
-  let customPoolDeployerRole = await factory.CUSTOM_POOL_DEPLOYER()
-  let poolAdministratorRole = await factory.POOLS_ADMINISTRATOR_ROLE()
-  await factory.grantRole(customPoolDeployerRole, await entryPoint.getAddress());
-  await factory.grantRole(poolAdministratorRole, await entryPoint.getAddress());
-
-  const path: [string, string, string, string, string] = [
-    tokens[0].address_,
-    ZERO_ADDRESS, // deployer
-    tokens[1].address_,
-    await customPoolDeployer.getAddress(), // deployer
-    tokens[2].address_
-  ]
+  const path: TwoHopPath = [tokens[0].address_, 0n, tokens[1].address_, 1n, tokens[2].address_];
 
   return {
     wnative,
     factory,
     router,
     tokens,
-    customPoolDeployer,
     path,
     nft,
     nftDescriptor: nftDescriptorProxied,

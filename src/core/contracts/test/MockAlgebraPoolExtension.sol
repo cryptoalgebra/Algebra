@@ -6,7 +6,7 @@ import '../interfaces/IAlgebraPoolDeployer.sol';
 
 /// @dev Mock extension that reads factory from deployer cache instead of msg.sender
 contract MockAlgebraPoolExtension is AlgebraPoolExtension {
-  function _getDeployParameters() internal view override returns (address, address, address, address, address, address) {
+  function _getDeployParameters() internal view override returns (address, address, address, address, address, uint160) {
     return IAlgebraPoolDeployer(msg.sender).getDeployParameters();
   }
 }

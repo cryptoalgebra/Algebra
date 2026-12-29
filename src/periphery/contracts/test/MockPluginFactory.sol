@@ -4,7 +4,6 @@ pragma solidity =0.8.26;
 import './MockPlugin.sol';
 
 import '@cryptoalgebra/integral-core/contracts/interfaces/plugin/IAlgebraPluginFactory.sol';
-import '@cryptoalgebra/integral-core/contracts/interfaces/IAlgebraFactory.sol';
 
 contract MockPluginFactory is IAlgebraPluginFactory {
     address public immutable algebraFactory;
@@ -19,7 +18,7 @@ contract MockPluginFactory is IAlgebraPluginFactory {
     function beforeCreatePoolHook(
         address pool,
         address,
-        address,
+        uint160,
         address,
         address,
         bytes calldata
@@ -29,19 +28,9 @@ contract MockPluginFactory is IAlgebraPluginFactory {
     }
 
     /// @inheritdoc IAlgebraPluginFactory
-    function afterCreatePoolHook(address, address, address) external view override {
+    function afterCreatePoolHook(address, address, uint160) external view override {
         require(msg.sender == algebraFactory);
     }
-
-    //   function createPluginForExistingPool(address token0, address token1) external override returns (address) {
-    //     IAlgebraFactory factory = IAlgebraFactory(algebraFactory);
-    //     require(factory.hasRoleOrOwner(factory.POOLS_ADMINISTRATOR_ROLE(), msg.sender));
-
-    //     address pool = factory.poolByPair(token0, token1);
-    //     require(pool != address(0), 'Pool not exist');
-
-    //     return _createPlugin(pool);
-    //   }
 
     function _createPlugin(address pool) internal returns (address) {
         require(pluginByPool[pool] == address(0), 'Already created');

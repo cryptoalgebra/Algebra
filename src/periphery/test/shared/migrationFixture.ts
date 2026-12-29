@@ -4,7 +4,6 @@ import { v2FactoryFixture } from './externalFixtures';
 import completeFixture from './completeFixture';
 import { sortedTokens } from './tokenSort';
 import { getMaxTick, getMinTick } from './ticks';
-import { ZERO_ADDRESS } from './constants';
 import { encodePriceSqrt } from './encodePriceSqrt';
 import { IUniswapV2Pair__factory, V3Migrator__factory } from '../../typechain';
 
@@ -40,7 +39,7 @@ export async function migrationFixture() {
       percentageToMigrate: 100,
       token0: await token0.getAddress(),
       token1: await token1.getAddress(),
-      deployer: ZERO_ADDRESS,
+      poolNonce: 0,
       tickLower: getMinTick(60),
       tickUpper: getMaxTick(60),
       amount0Min: 9000,
@@ -57,7 +56,7 @@ export async function migrationFixture() {
       migrator.interface.encodeFunctionData('createAndInitializePoolIfNecessary', [
         params.token0,
         params.token1,
-        params.deployer,
+        params.poolNonce,
         encodePriceSqrt(1, 1),
         '0x',
       ]),

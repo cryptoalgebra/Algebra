@@ -21,7 +21,7 @@ https://github.com/Uniswap/v3-periphery*
 struct ExactInputSingleParams {
   address tokenIn;
   address tokenOut;
-  address deployer;
+  uint160 poolNonce;
   address recipient;
   uint256 deadline;
   uint256 amountIn;
@@ -52,7 +52,7 @@ struct ExactInputParams {
 struct ExactOutputSingleParams {
   address tokenIn;
   address tokenOut;
-  address deployer;
+  uint160 poolNonce;
   address recipient;
   uint256 deadline;
   uint256 amountOut;
@@ -82,7 +82,7 @@ struct ExactOutputParams {
 ```solidity
 function exactInputSingle(struct ISwapRouter.ExactInputSingleParams params) external payable returns (uint256 amountOut)
 ```
-**Selector**: `0x1679c792`
+**Selector**: `0xe937169b`
 
 Swaps &#x60;amountIn&#x60; of one token for as much as possible of another token
 
@@ -120,7 +120,7 @@ Swaps &#x60;amountIn&#x60; of one token for as much as possible of another along
 ```solidity
 function exactOutputSingle(struct ISwapRouter.ExactOutputSingleParams params) external payable returns (uint256 amountIn)
 ```
-**Selector**: `0x1764babc`
+**Selector**: `0x0c118390`
 
 Swaps as little as possible of one token for &#x60;amountOut&#x60; of another token
 
@@ -162,7 +162,7 @@ Swaps as little as possible of one token for &#x60;amountOut&#x60; of another al
 ```solidity
 function exactInputSingleSupportingFeeOnTransferTokens(struct ISwapRouter.ExactInputSingleParams params) external payable returns (uint256 amountOut)
 ```
-**Selector**: `0x6eb38adc`
+**Selector**: `0xe751f182`
 
 Swaps &#x60;amountIn&#x60; of one token for as much as possible of another along the specified path
 

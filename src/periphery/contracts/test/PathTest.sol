@@ -8,7 +8,9 @@ contract PathTest {
         return Path.hasMultiplePools(path);
     }
 
-    function decodeFirstPool(bytes memory path) public pure returns (address tokenA, address deployer, address tokenB) {
+    function decodeFirstPool(
+        bytes memory path
+    ) public pure returns (address tokenA, uint160 poolNonce, address tokenB) {
         return Path.decodeFirstPool(path);
     }
 

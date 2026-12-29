@@ -15,7 +15,7 @@ library PositionValue {
     struct PositionCache {
         address token0;
         address token1;
-        address deployer;
+        uint160 poolNonce;
         int24 tickLower;
         int24 tickUpper;
         uint128 liquidity;
@@ -104,7 +104,7 @@ library PositionValue {
                     PoolAddress.computeAddress(
                         positionManager.poolDeployer(),
                         PoolAddress.PoolKey({
-                            deployer: position.deployer,
+                            poolNonce: position.poolNonce,
                             token0: position.token0,
                             token1: position.token1
                         })
@@ -139,7 +139,7 @@ library PositionValue {
             ,
             address token0,
             address token1,
-            address deployer,
+            uint160 poolNonce,
             int24 tickLower,
             int24 tickUpper,
             uint128 liquidity,
@@ -153,7 +153,7 @@ library PositionValue {
             PositionCache(
                 token0,
                 token1,
-                deployer,
+                poolNonce,
                 tickLower,
                 tickUpper,
                 liquidity,

@@ -5,7 +5,7 @@ export * from './fixtures';
 export * from './actors';
 
 import { provider } from './provider';
-import { BigNumberish, ContractTransactionResponse, ContractTransaction } from 'ethers';
+import { BigNumberish, ContractTransactionResponse, ContractTransaction, solidityPacked } from 'ethers';
 import { TransactionReceipt, TransactionResponse } from '@ethersproject/abstract-provider';
 
 import bn from 'bignumber.js';
@@ -66,14 +66,8 @@ export async function snapshotGasCost(
   }
 }
 
-export function encodePath(path: string[]): string {
-  let encoded = '0x';
-  for (let i = 0; i < path.length; i++) {
-    // 20 byte encoding of the address
-    encoded += path[i].slice(2);
-  }
-
-  return encoded.toLowerCase();
+export function encodePath(path: [string, bigint, string]): string {
+  return solidityPacked(['address', 'uint160', 'address'], path);
 }
 
 export const MAX_GAS_LIMIT = 12_450_000;

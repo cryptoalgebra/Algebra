@@ -22,11 +22,9 @@ library NFTPositionInfo {
   ) internal view returns (IAlgebraPool pool, int24 tickLower, int24 tickUpper, uint128 liquidity) {
     address token0;
     address token1;
-    address pluginDeployer;
-    (, , token0, token1, pluginDeployer, tickLower, tickUpper, liquidity, , , , ) = nonfungiblePositionManager.positions(tokenId);
+    uint160 poolNonce;
+    (, , token0, token1, poolNonce, tickLower, tickUpper, liquidity, , , , ) = nonfungiblePositionManager.positions(tokenId);
 
-    pool = IAlgebraPool(
-      PoolAddress.computeAddress(address(deployer), PoolAddress.PoolKey({deployer: pluginDeployer, token0: token0, token1: token1}))
-    );
+    pool = IAlgebraPool(PoolAddress.computeAddress(address(deployer), PoolAddress.PoolKey({poolNonce: poolNonce, token0: token0, token1: token1})));
   }
 }

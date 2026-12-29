@@ -104,7 +104,7 @@ constructor(address _factory, address _WNativeToken, address _tokenDescriptor_, 
 ### positions
 
 ```solidity
-function positions(uint256 tokenId) external view returns (uint88 nonce, address operator, address token0, address token1, address deployer, int24 tickLower, int24 tickUpper, uint128 liquidity, uint256 feeGrowthInside0LastX128, uint256 feeGrowthInside1LastX128, uint128 tokensOwed0, uint128 tokensOwed1)
+function positions(uint256 tokenId) external view returns (uint88 nonce, address operator, address token0, address token1, uint160 poolNonce, int24 tickLower, int24 tickUpper, uint128 liquidity, uint256 feeGrowthInside0LastX128, uint256 feeGrowthInside1LastX128, uint128 tokensOwed0, uint128 tokensOwed1)
 ```
 **Selector**: `0x99fbab88`
 
@@ -124,7 +124,7 @@ Returns the position information associated with a given token ID.
 | operator | address | The address that is approved for spending |
 | token0 | address | The address of the token0 for a specific pool |
 | token1 | address | The address of the token1 for a specific pool |
-| deployer | address | The address of the custom pool deployer |
+| poolNonce | uint160 | The pair-local pool nonce |
 | tickLower | int24 | The lower end of the tick range for the position |
 | tickUpper | int24 | The higher end of the tick range for the position |
 | liquidity | uint128 | The liquidity of the position |
@@ -138,7 +138,7 @@ Returns the position information associated with a given token ID.
 ```solidity
 function mint(struct INonfungiblePositionManager.MintParams params) external payable returns (uint256 tokenId, uint128 liquidity, uint256 amount0, uint256 amount1)
 ```
-**Selector**: `0xfe3f3be7`
+**Selector**: `0xdf823644`
 
 Creates a new position wrapped in a NFT
 

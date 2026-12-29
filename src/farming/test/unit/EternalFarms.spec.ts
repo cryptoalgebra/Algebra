@@ -140,6 +140,29 @@ describe('unit/EternalFarms', () => {
     helpers = HelperCommands.fromTestContext(context, actors, provider);
   });
 
+  it('only accepts positions from the incentivized nonce of a pair', async () => {
+    const { token0, token1, nft, factory, farmingCenter, eternalFarming, rewardToken, bonusRewardToken } = context;
+    await nft.createAndInitializePool(token0, token1, 1, encodePriceSqrt(1, 1), '0x');
+    const poolAddress = await factory.poolByNonce(token0, token1, 1);
+    const incentive = await helpers.createIncentiveFlow({
+      poolAddress, rewardToken, bonusRewardToken, totalReward, bonusReward, nonce: await eternalFarming.numOfIncentives(),
+    });
+    const key = await incentiveResultToFarmAdapter(incentive);
+    const center = farmingCenter.connect(lpUser0);
+    const { tokenId: first } = await helpers.mintFlow({ lp: lpUser0, tokens: [token0, token1], poolNonce: 0n });
+    await nft.connect(lpUser0).approveForFarming(first, true, farmingCenter);
+    await expect(center.enterFarming(key, first)).to.be.revertedWithCustomError(eternalFarming, 'invalidPool');
+
+    const { tokenId: second } = await helpers.mintDepositFarmFlow({
+      lp: lpUser0, tokensToFarm: [token0, token1], amountsToFarm: [amountDesired, amountDesired],
+      ticks: [-120, 120], createIncentiveResult: incentive,
+    });
+    expect((await nft.positions(second)).poolNonce).to.eq(1);
+    expect(await farmingCenter.virtualPoolAddresses(poolAddress)).to.eq(await incentive.virtualPool.getAddress());
+    expect(await farmingCenter.virtualPoolAddresses(context.pool01)).to.eq(ZERO_ADDRESS);
+    await center.exitFarming(key, second);
+  });
+
   describe('#onlyFarmingCenter ', () => {
     const dummyKey = {
       rewardToken: ZERO_ADDRESS,
@@ -2095,7 +2118,7 @@ describe('unit/EternalFarms', () => {
 
         await erc20Helper.ensureBalancesAndApprovals(lpUser0, [token0, token1], amountDesired, await context.nft.getAddress());
 
-        await context.nft.createAndInitializePoolIfNecessary(token0, token1, ZERO_ADDRESS, encodePriceSqrt(1, 1), '0x');
+        await context.nft.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(1, 1), '0x');
 
         const poolAddress = await context.factory.poolByPair(token0, token1);
 
@@ -2155,7 +2178,7 @@ describe('unit/EternalFarms', () => {
         const swapData = {
           tokenIn: tokenReentrant,
           tokenOut: context.token1,
-          deployer: ZERO_ADDRESS,
+          poolNonce: 0,
           amountIn: 10,
           amountOutMinimum: 0,
           recipient: lpUser0.address,

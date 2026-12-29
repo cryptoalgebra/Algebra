@@ -28,7 +28,7 @@ constructor(address _factory, address _extension) public
 ### getDeployParameters
 
 ```solidity
-function getDeployParameters() external view returns (address _plugin, address _factory, address _token0, address _token1, address _extension, address _deployer)
+function getDeployParameters() external view returns (address _plugin, address _factory, address _token0, address _token1, address _extension, uint160 _poolNonce)
 ```
 **Selector**: `0x04889e26`
 
@@ -45,14 +45,14 @@ Get the parameters to be used in constructing the pool, set transiently during p
 | _token0 | address |  |
 | _token1 | address |  |
 | _extension | address |  |
-| _deployer | address |  |
+| _poolNonce | uint160 |  |
 
 ### deploy
 
 ```solidity
-function deploy(address plugin, address token0, address token1, address deployer) external returns (address pool)
+function deploy(address plugin, address token0, address token1, uint160 poolNonce) external returns (address pool)
 ```
-**Selector**: `0xfd82b73a`
+**Selector**: `0xfb1e8ef2`
 
 
 
@@ -63,7 +63,7 @@ function deploy(address plugin, address token0, address token1, address deployer
 | plugin | address | The pool associated plugin (if any) |
 | token0 | address | The first token of the pool by address sort order |
 | token1 | address | The second token of the pool by address sort order |
-| deployer | address | The custom deployer address (or zero for standard pools) |
+| poolNonce | uint160 | The zero-based pool nonce within this pair |
 
 **Returns:**
 

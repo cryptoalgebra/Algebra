@@ -53,9 +53,9 @@ This part is not bounded by &#x60;limitSqrtPrice&#x60;, so the callback should c
 ### quoteExactInputSingle
 
 ```solidity
-function quoteExactInputSingle(address tokenIn, address tokenOut, address deployer, uint256 amountIn, uint160 limitSqrtPrice) public returns (uint256 amountOut, uint16 fee)
+function quoteExactInputSingle(address tokenIn, address tokenOut, uint160 poolNonce, uint256 amountIn, uint160 limitSqrtPrice) public returns (uint256 amountOut, uint16 fee)
 ```
-**Selector**: `0x57028211`
+**Selector**: `0x8e854391`
 
 Returns the amount out received for a given exact input but for a swap of a single pool
 
@@ -63,7 +63,7 @@ Returns the amount out received for a given exact input but for a swap of a sing
 | ---- | ---- | ----------- |
 | tokenIn | address | The token being swapped in |
 | tokenOut | address | The token being swapped out |
-| deployer | address |  |
+| poolNonce | uint160 | The zero-based pool nonce within this pair |
 | amountIn | uint256 | The desired input amount |
 | limitSqrtPrice | uint160 | The price limit of the pool that cannot be exceeded by the swap |
 
@@ -85,7 +85,7 @@ Returns the amount out received for a given exact input swap without executing t
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| path | bytes | The path of the swap, i.e. each token pair |
+| path | bytes | Packed input token followed by each uint160 pool nonce and next token in swap order |
 | amountIn | uint256 | The amount of the first token to swap |
 
 **Returns:**
@@ -98,9 +98,9 @@ Returns the amount out received for a given exact input swap without executing t
 ### quoteExactOutputSingle
 
 ```solidity
-function quoteExactOutputSingle(address tokenIn, address tokenOut, address deployer, uint256 amountOut, uint160 limitSqrtPrice) public returns (uint256 amountIn, uint16 fee)
+function quoteExactOutputSingle(address tokenIn, address tokenOut, uint160 poolNonce, uint256 amountOut, uint160 limitSqrtPrice) public returns (uint256 amountIn, uint16 fee)
 ```
-**Selector**: `0x719c8b31`
+**Selector**: `0xcc7ad061`
 
 Returns the amount in required to receive the given exact output amount but for a swap of a single pool
 
@@ -108,7 +108,7 @@ Returns the amount in required to receive the given exact output amount but for 
 | ---- | ---- | ----------- |
 | tokenIn | address | The token being swapped in |
 | tokenOut | address | The token being swapped out |
-| deployer | address |  |
+| poolNonce | uint160 | The zero-based pool nonce within this pair |
 | amountOut | uint256 | The desired output amount |
 | limitSqrtPrice | uint160 | The price limit of the pool that cannot be exceeded by the swap |
 
@@ -130,7 +130,7 @@ Returns the amount in required for a given exact output swap without executing t
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| path | bytes | The path of the swap, i.e. each token pair. Path must be provided in reverse order |
+| path | bytes | Packed output token followed by each uint160 pool nonce and preceding token in reverse swap order |
 | amountOut | uint256 | The amount of the last token to receive |
 
 **Returns:**

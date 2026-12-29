@@ -26,7 +26,7 @@ describe('NFPM position guard', () => {
     const [token0, token1] = [await tokens[0].getAddress(), await token.getAddress()].sort((a, b) =>
       a.toLowerCase().localeCompare(b.toLowerCase()),
     );
-    await manager.createAndInitializePoolIfNecessary(token0, token1, ZeroAddress, encodePriceSqrt(1, 1), '0x');
+    await manager.createAndInitializePoolIfNecessary(token0, token1, 0, encodePriceSqrt(1, 1), '0x');
     const pool = await ethers.getContractAt('IAlgebraPool', await factory.poolByPair(token0, token1));
     await pool.setPlugin(plugin);
     await pool.setPluginConfig(1 << 2); // BEFORE_POSITION_MODIFY_FLAG
@@ -37,17 +37,18 @@ describe('NFPM position guard', () => {
       ...amounts,
       token0,
       token1,
-      deployer: ZeroAddress,
+      poolNonce: 0,
       tickLower: -600,
       tickUpper: 600,
       recipient: owner.address,
     };
     const abi = manager.interface;
     const calls = {
+      createAndInitializePool: abi.encodeFunctionData('createAndInitializePool', [token0, token1, 1, encodePriceSqrt(1, 1), '0x']),
       createAndInitializePoolIfNecessary: abi.encodeFunctionData('createAndInitializePoolIfNecessary', [
         token0,
         token1,
-        ZeroAddress,
+        0,
         encodePriceSqrt(1, 1),
         '0x',
       ]),
@@ -167,7 +168,7 @@ describe('NFPM position guard', () => {
     const initialize = manager.interface.encodeFunctionData('createAndInitializePoolIfNecessary', [
       token0,
       token1,
-      ZeroAddress,
+      0,
       encodePriceSqrt(1, 1),
       '0x',
     ]);
@@ -203,6 +204,7 @@ describe('NFPM position guard', () => {
   });
 
   for (const method of [
+    'createAndInitializePool',
     'createAndInitializePoolIfNecessary',
     'mint',
     'increaseLiquidity',
@@ -226,7 +228,7 @@ describe('SwapRouter operation guard', () => {
   }
 
   // The guard must run before the operation attempts to use the supplied addresses.
-  const single = [ZeroAddress, ZeroAddress, ZeroAddress, ZeroAddress, MaxUint256, 1, 1, 0];
+  const single = [ZeroAddress, ZeroAddress, 0, ZeroAddress, MaxUint256, 1, 1, 0];
   const multi = ['0x', ZeroAddress, MaxUint256, 1, 1];
   const calls = {
     exactInputSingle: [single],
@@ -259,7 +261,7 @@ describe('SwapRouter operation guard', () => {
       const { factory, wnative, tokens, nft } = await completeFixture();
       const addresses = await Promise.all(tokens.map((token) => token.getAddress()));
       for (const token of tokens) await token.approve(nft, MaxUint256);
-      await createPool(nft, wallet, addresses[0], addresses[1], ZeroAddress);
+      await createPool(nft, wallet, addresses[0], addresses[1], 0n);
       const guarded = await ethers.deployContract('RouterGuardTest', [factory, wnative, await factory.poolDeployer()]);
       const observePool = async (tokenIn: string, tokenOut: string) => {
         const observer = await ethers.deployContract('GuardObserver', [guarded]);
@@ -274,12 +276,12 @@ describe('SwapRouter operation guard', () => {
 
     it('holds the guard through both callbacks of a two-pool exact output swap', async () => {
       const { guarded, first, observePool, tokens, addresses, nft, wallet } = await loadFixture(observedRouter);
-      await createPool(nft, wallet, addresses[1], addresses[2], ZeroAddress);
+      await createPool(nft, wallet, addresses[1], addresses[2], 0n);
       const second = await observePool(addresses[1], addresses[2]);
       await tokens[0].approve(guarded, 5);
       const before = await tokens[2].balanceOf(wallet.address);
       const tx = await guarded.exactOutput({
-        path: encodePath([addresses[2], ZeroAddress, addresses[1], ZeroAddress, addresses[0]]),
+        path: encodePath([addresses[2], 0n, addresses[1], 0n, addresses[0]]),
         recipient: wallet.address,
         deadline: MaxUint256,
         amountOut: 1,
@@ -312,7 +314,7 @@ describe('SwapRouter operation guard', () => {
         {
           tokenIn: addresses[0],
           tokenOut: addresses[1],
-          deployer: ZeroAddress,
+          poolNonce: 0,
           recipient: address,
           deadline: MaxUint256,
           amountIn: 100,

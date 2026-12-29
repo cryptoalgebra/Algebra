@@ -57,20 +57,20 @@ The second of the two tokens of the pool, sorted by address
 | ---- | ---- | ----------- |
 | [0] | address | The token contract address |
 
-### deployer
+### poolNonce
 
 ```solidity
-function deployer() external view returns (address)
+function poolNonce() external view returns (uint160)
 ```
-**Selector**: `0xd5f39488`
+**Selector**: `0x9fdbd4d7`
 
-The custom deployer the pool was created with, part of the pool address computation for custom pools
+The immutable zero-based nonce within the token pair
 
 **Returns:**
 
 | Name | Type | Description |
 | ---- | ---- | ----------- |
-| [0] | address | The custom deployer address, or zero for standard pools |
+| [0] | uint160 |  |
 
 ### maxLiquidityPerTick
 

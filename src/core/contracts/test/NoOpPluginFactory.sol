@@ -31,7 +31,7 @@ contract NoOpPluginFactory is IAlgebraPluginFactory {
   function beforeCreatePoolHook(
     address pool,
     address,
-    address,
+    uint160,
     address token0,
     address token1,
     bytes calldata
@@ -42,7 +42,7 @@ contract NoOpPluginFactory is IAlgebraPluginFactory {
   }
 
   /// @inheritdoc IAlgebraPluginFactory
-  function afterCreatePoolHook(address, address, address) external view override {
+  function afterCreatePoolHook(address, address, uint160) external view override {
     if (msg.sender != algebraFactory) revert onlyAlgebraFactory();
   }
 }

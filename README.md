@@ -28,6 +28,8 @@ Innovative DEX with concentrated liquidity and customizable plugins.
 
 ## Docs
 
+See [Pool nonces in Integral v1.3](docs/PoolNonces.md) for pool discovery, creation hooks, swap paths and migration details.
+
 The documentation page is located at: [https://docs.algebra.finance/](https://docs.algebra.finance/)
 
 ## Versions

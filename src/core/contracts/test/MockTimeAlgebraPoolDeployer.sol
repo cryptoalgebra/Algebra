@@ -22,9 +22,9 @@ contract MockTimeAlgebraPoolDeployer {
     mockPoolHash = keccak256(type(MockTimeAlgebraPool).creationCode);
   }
 
-  function getDeployParameters() external view returns (address, address, address, address, address, address) {
+  function getDeployParameters() external view returns (address, address, address, address, address, uint160) {
     (address dataStorage, address token0, address token1) = _readFromCache();
-    return (dataStorage, factory, token0, token1, _poolExtension, address(0));
+    return (dataStorage, factory, token0, token1, _poolExtension, 0);
   }
 
   event PoolDeployed(address pool);
@@ -35,7 +35,7 @@ contract MockTimeAlgebraPoolDeployer {
 
     _poolExtension = address(new MockAlgebraPoolExtension());
 
-    pool = address(new MockTimeAlgebraPool{salt: keccak256(abi.encode(token0, token1))}());
+    pool = address(new MockTimeAlgebraPool{salt: keccak256(abi.encode(uint160(0), token0, token1))}());
     (cache0, cache1) = (bytes32(0), bytes32(0));
     emit PoolDeployed(pool);
   }
@@ -46,7 +46,8 @@ contract MockTimeAlgebraPoolDeployer {
   /// @return pool The contract address of the V3 pool
   function computeAddress(address token0, address token1) public view returns (address pool) {
     unchecked {
-      pool = address(uint160(uint256(keccak256(abi.encodePacked(hex'ff', address(this), keccak256(abi.encode(token0, token1)), mockPoolHash)))));
+      bytes32 salt = keccak256(abi.encode(uint160(0), token0, token1));
+      pool = address(uint160(uint256(keccak256(abi.encodePacked(hex'ff', address(this), salt, mockPoolHash)))));
     }
   }
 
